@@ -1,0 +1,66 @@
+import { Chess } from 'chess.js';
+import './style.css';
+import {parseInfo,engineSide,engineCommands} from './engine-protocol.js';
+const $=id=>document.getElementById(id);
+let game=new Chess(), selected=null, flipped=false, worker=null, epoch=0, puzzle=false, timeout=null;
+const engineTurn=()=>engineSide($('mode').value)===game.turn();
+const analysisLines=new Map();
+function clearLines(){analysisLines.clear();$('lines').replaceChildren();}
+function renderLine(info,fen){
+ const g=new Chess(fen),san=[];
+ for(const m of info.moves){try{san.push(g.move({from:m.slice(0,2),to:m.slice(2,4),promotion:m[4]}).san)}catch{break}}
+ if(!san.length)return;
+ const last=analysisLines.get(info.rank);if(last&&last.depth>info.depth)return;
+ analysisLines.set(info.rank,{...info,san});$('lines').replaceChildren();
+ for(const line of [...analysisLines.values()].sort((a,b)=>a.rank-b.rank)){const el=document.createElement('div');el.textContent=line.rank+'. '+(line.bound?'≈':'')+line.score+' · d'+line.depth+' · '+line.san.join(' ');$('lines').append(el);}
+ if(info.rank===1){$('score').textContent=(info.bound?'≈':'')+info.score;$('pv').textContent='Depth '+info.depth+' · '+san.join(' ');}
+}
+const glyph={w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'},b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟︎'}};
+function render(){
+ const b=$('board');b.replaceChildren();let files=[...'abcdefgh'],ranks=[8,7,6,5,4,3,2,1];if(flipped){files.reverse();ranks.reverse()}
+ const targets=selected?game.moves({square:selected,verbose:true}).map(m=>m.to):[];
+ for(const [ri,r] of ranks.entries())for(const [fi,f] of files.entries()){
+ const s=f+r,p=game.get(s),el=document.createElement('button');el.className='square '+((fi+ri)%2?'dark':'light')+(s===selected?' selected':'')+(targets.includes(s)?' target':'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:''));el.textContent=p?glyph[p.color][p.type]:'';
+ if(p)el.classList.add(p.color==='w'?'white-piece':'black-piece');if(fi===0){let l=document.createElement('small');l.className='rank';l.textContent=r;el.append(l)}if(ri===7){let l=document.createElement('small');l.className='file';l.textContent=f;el.append(l)}el.onclick=()=>click(s);b.append(el)}
+ $('status').textContent=game.isCheckmate()?(puzzle?'Puzzle complete! ':'')+'Checkmate — '+(game.turn()==='w'?'Black':'White')+' wins.':game.isDraw()?'Draw.':(game.turn()==='w'?'White':'Black')+' to move'+(game.isCheck()?' · Check':'');
+ $('fen').value=game.fen();$('moves').textContent=game.history().map((m,i)=>(i%2===0?Math.floor(i/2)+1+'. ':'')+m).join(' ')||'No moves yet.';
+}
+function cancel(){clearTimeout(timeout);timeout=null;epoch++;if(worker)worker.terminate();worker=null;$('engine-status').textContent='Engine idle.';}
+function changed(){cancel();clearLines();$('score').textContent='—';$('pv').textContent='Position changed.';selected=null;render();if(engineTurn()&&!game.isGameOver())start('move');}
+function click(s){if(game.isGameOver()||engineTurn())return;const p=game.get(s);if(p?.color===game.turn()){selected=selected===s?null:s;render();return}if(!selected)return;const m=game.moves({square:selected,verbose:true}).filter(x=>x.to===s);if(!m.length)return;let promotion;if(m.length>1){promotion=prompt('Promote to q, r, b or n','q');if(!['q','r','b','n'].includes(promotion))return}try{game.move({from:selected,to:s,promotion});changed()}catch(e){$('status').textContent=e.message}}
+function start(kind){
+ if(game.isGameOver())return;cancel();clearLines();$('score').textContent='—';$('pv').textContent='Searching…';
+ const ticket=epoch,fen=game.fen(),turn=game.turn(),depth=$('depth').value;
+ $('engine-status').textContent='Loading Stockfish…';
+ const fail=msg=>{if(ticket!==epoch)return;cancel();$('engine-status').textContent=msg};
+ try{
+ worker=new Worker(new URL('./engine/stockfish-19-lite-single.js',document.baseURI));
+ const send=s=>worker.postMessage(s);timeout=setTimeout(()=>fail('Engine initialization timed out. Check engine assets.'),30000);
+ worker.onerror=()=>fail('Stockfish failed to load. Check the browser console and engine files.');
+ worker.onmessage=e=>{if(ticket!==epoch)return;for(const raw of String(e.data).split(/\r?\n/)){
+ const line=raw.trim();
+ if(line==='uciok'){send('isready')}
+ else if(line==='readyok'){clearTimeout(timeout);$('engine-status').textContent='Searching at depth '+depth+'…';for(const cmd of engineCommands(kind,{skill:$('skill').value,multipv:$('multipv').value,fen,depth}))send(cmd);timeout=setTimeout(()=>fail('Search timed out. Try a lower depth.'),120000)}
+ else if(line.startsWith('info ')){const info=parseInfo(line,turn);if(info)renderLine(info,fen)}
+ else if(line.startsWith('bestmove ')){
+ clearTimeout(timeout);const move=line.split(/\s+/)[1];$('engine-status').textContent='Best move: '+move;
+ if(kind==='move'&&game.fen()===fen&&/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)){try{game.move({from:move.slice(0,2),to:move.slice(2,4),promotion:move[4]});selected=null;render();$('pv').textContent='Engine played '+move;$('score').textContent='—';clearLines()}catch{fail('Engine returned an invalid move.');return}}
+ worker?.terminate();worker=null;return;
+ }
+ }};send('uci');
+ }catch(e){fail(e.message)}
+}
+$('analyze').onclick=()=>start(engineTurn()?'move':'analysis');$('stop').onclick=cancel;
+$('reset').onclick=()=>{puzzle=false;game.reset();changed()};
+$('undo').onclick=()=>{game.undo();if(engineTurn())game.undo();changed()};
+$('flip').onclick=()=>{flipped=!flipped;render()};
+$('theme').onchange=e=>document.body.dataset.theme=e.target.value;
+$('mode').onchange=()=>{flipped=$('mode').value==='engine-black';changed()};
+$('loadfen').onclick=()=>{try{game=new Chess($('fen').value.trim());puzzle=false;changed()}catch(e){$('status').textContent='Invalid FEN: '+e.message}};
+$('loadpgn').onclick=()=>{try{const g=new Chess();g.loadPgn($('pgn').value);game=g;puzzle=false;changed()}catch(e){$('status').textContent='Invalid PGN: '+e.message}};
+$('exportpgn').onclick=()=>$('pgn').value=game.pgn();
+function lesson(){ $('mode').value='analysis';changed();location.hash='play'}
+document.querySelectorAll('[data-opening]').forEach(el=>el.onclick=()=>{game=new Chess();for(const m of el.dataset.opening.split(' '))game.move(m);puzzle=false;lesson()});
+$('puzzle').onclick=()=>{game=new Chess('7k/5Q2/6K1/8/8/8/8/8 w - - 0 1');puzzle=true;lesson()};
+$('puzzle2').onclick=()=>{game=new Chess('6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1');puzzle=true;lesson()};
+render();
