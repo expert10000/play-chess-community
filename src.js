@@ -1,3 +1,4 @@
+import {createStockfishWorker,workerError} from './engine-worker.js';
 import { Chess } from 'chess.js';
 import './style.css';
 import {searchCoach,classify,describeLine,formatScore,destinationQuality,evaluateCandidate,coachGuidance,hintStage,resolveHint,proposalAction} from './coach.js';
@@ -233,9 +234,9 @@ function start(kind){
  $('engine-status').textContent='Loading Stockfish…';
  const fail=msg=>{if(ticket!==epoch)return;cancel();$('engine-status').textContent=msg;render()};
  try{
- worker=new Worker(new URL('./engine/stockfish-19-lite-single.js',document.baseURI));
+ worker=createStockfishWorker();
  render();const send=s=>worker.postMessage(s);timeout=setTimeout(()=>fail('Engine initialization timed out. Check engine assets.'),30000);
- worker.onerror=()=>fail('Stockfish failed to load. Check the browser console and engine files.');
+ worker.onerror=e=>fail(workerError(e,worker));
  worker.onmessage=e=>{if(ticket!==epoch)return;for(const raw of String(e.data).split(/\r?\n/)){
  const line=raw.trim();
  if(line==='uciok'){send('isready')}
