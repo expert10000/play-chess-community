@@ -26,6 +26,10 @@ try{
  await page.locator('#hint-run').waitFor();
  await mkdir('artifacts/studio',{recursive:true});
  assert.equal(await page.locator('#board .square').count(),64);
+ assert.equal(await page.locator('#board svg.staunton-piece').count(),32);
+ for(const color of ['w','b'])for(const type of ['k','q','r','b','n','p'])assert.ok(await page.locator('[data-piece="'+color+type+'"]').count()>0);
+ assert.equal(await page.locator('[data-square="d1"] svg').getAttribute('data-piece'),'wq');
+ assert.equal(await page.locator('[data-square="e8"] svg').getAttribute('data-piece'),'bk');
  await page.evaluate(()=>window.initialSquare=document.querySelector('[data-square="e2"]'));
  await page.screenshot({path:'artifacts/studio/desktop.png',fullPage:false});
  const fen=await page.locator('#fen').inputValue();
