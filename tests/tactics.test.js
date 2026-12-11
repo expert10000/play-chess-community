@@ -8,9 +8,11 @@ test('attacks stop at first blocker and include defended pieces',()=>{
  assert.ok(attacks(g,'d2').includes('d4'));assert.ok(!attacks(g,'d2').includes('d5'));
 });
 test('attacked and undefended queen vs rook',()=>{
- const g=new Chess('4k3/8/8/8/3r4/8/3Q4/4K3 w - - 0 1');
+ const g=new Chess('4k3/8/8/8/3r4/8/3Q4/K7 w - - 0 1');
  const t=threats(g,'w').find(x=>x.square==='d2');
  assert.deepEqual(t.attackers,['d4']);assert.deepEqual(t.defenders,[]);
+ const defended=threats(new Chess('4k3/8/8/8/3r4/8/3Q4/4K3 w - - 0 1'),'w').find(x=>x.square==='d2');
+ assert.deepEqual(defended.defenders,['e1']);
 });
 test('king and queen knight fork in replay',()=>{
  const fen='4k3/5q2/8/8/2N5/8/8/4K3 w - - 0 1';
