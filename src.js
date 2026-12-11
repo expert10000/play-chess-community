@@ -1,6 +1,7 @@
 import {createStockfishWorker,workerError} from './engine-worker.js';
 import { Chess } from 'chess.js';
 import './style.css';
+import {stauntonSvg} from './pieces.js';
 import {searchCoach,classify,describeLine,formatScore,destinationQuality,evaluateCandidate,coachGuidance,hintStage,resolveHint,proposalAction} from './coach.js';
 import {threats,patterns,linePatterns,pieceName} from './tactics.js';
 import {parseInfo,engineSide,engineCommands,isCoach,canCoach,undoPlayerTurn,acceptsEngineMove} from './engine-protocol.js';
@@ -178,7 +179,6 @@ function renderLine(info,fen){
  if(info.rank===1){$('score').textContent=(info.bound?'≈':'')+info.score;$('pv').textContent='Depth '+info.depth+' · '+san.join(' ');}
 }
 // Keep square nodes stable across engine updates and selection changes.
-const glyph={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟︎'};
 const squares=new Map();
 let renderedFen=null,renderedFlip=null,renderedGame=null,renderedPreview=false;
 function boardPoint(square){
@@ -230,8 +230,8 @@ function render(){
   el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+pieceName(p.type):'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));
   el.title=quality?quality.label+' · '+quality.score:'';
   el.setAttribute('aria-disabled',String(!!preview||!!reviewAbort||engineTurn()||game.isGameOver()));
-  const symbol=p?glyph[p.type]:'';
-  if(piece.textContent!==symbol||piece.dataset.color!==(p?.color||'')){piece.textContent=symbol;piece.dataset.color=p?.color||'';}
+  const pieceKey=p?p.color+p.type:'';
+  if(piece.dataset.key!==pieceKey){piece.innerHTML=p?stauntonSvg(p.type,p.color):'';piece.dataset.key=pieceKey;}
   rank.hidden=fi!==0;rank.textContent=fi===0?r:'';
   file.hidden=ri!==7;file.textContent=ri===7?f:'';
   threat.hidden=!marks.has(s);threat.className='threat-marker '+(marks.get(s)||'');threat.textContent=marks.get(s)==='unprotected'?'!':marks.get(s)==='attacked'?'×':'○';
