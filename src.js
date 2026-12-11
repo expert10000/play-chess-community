@@ -9,6 +9,7 @@ const mode=()=>$('mode').value;
 const engineTurn=()=>engineSide(mode())===game.turn();
 const coaching=()=>canCoach(mode(),game);
 const analysisLines=new Map();
+let lastEngineMove=null;
 let proposal=null, coachAbort=null, mapAbort=null, mapResults=new Map(), preview=null, previewIndex=0;
 const moveKey=m=>m.from+m.to+(m.promotion||'');
 function clearMap(){mapAbort?.abort();mapAbort=null;mapResults.clear();$('map-status').textContent='Select a piece, then evaluate its destinations.';}
@@ -126,14 +127,14 @@ function render(){
  if(!preview&&!game.isGameOver()&&engineTurn())$('status').textContent=(game.turn()==='w'?'White':'Black')+' · Stockfish '+(worker?'thinking…':'to move');
  $('resume-engine').hidden=!(engineTurn()&&!game.isGameOver()&&!worker);
  $('pause-engine').hidden=!(engineTurn()&&!game.isGameOver()&&worker);
- const last=game.history({verbose:true}).at(-1);
- $('last-engine-move').textContent=last&&last.color===engineSide(mode())?'Stockfish’s last move: '+last.san:'';
+ $('last-engine-move').textContent=lastEngineMove?.fen===game.fen()&&lastEngineMove.mode===mode()?'Stockfish’s last move: '+lastEngineMove.san:'';
  if(engineTurn()&&!game.isGameOver()&&!proposal)$('coach-result').textContent='Wait for Stockfish to play, then propose your next move.';
  $('coach-turn').textContent=game.isGameOver()?'Game finished.':engineTurn()?'Stockfish is the '+(game.turn()==='w'?'White':'Black')+' player.':(engineSide(mode())?'Your turn — ':'')+(game.turn()==='w'?'White':'Black');
  $('fen').value=game.fen();$('moves').textContent=game.history().map((m,i)=>(i%2===0?Math.floor(i/2)+1+'. ':'')+m).join(' ')||'No moves yet.';
 }
 function cancel(){clearCoach();clearTimeout(timeout);timeout=null;epoch++;if(worker)worker.terminate();worker=null;$('engine-status').textContent='Engine idle.';}
 function changed(){
+ lastEngineMove=null;
  const coach=isCoach(mode());$('coach-panel').hidden=!coach;
  if($('studio').dataset.coach!==String(coach))$('advanced-engine').open=!coach;
  $('studio').dataset.coach=String(coach);
@@ -158,7 +159,7 @@ function start(kind){
  clearTimeout(timeout);const move=line.split(/\s+/)[1];$('engine-status').textContent='Best move: '+move;
  if(kind==='move'){
   if(!acceptsEngineMove(game,mode(),fen,move)){fail('Engine returned an invalid or outdated move.');return;}
-  try{const played=game.move({from:move.slice(0,2),to:move.slice(2,4),promotion:move[4]});selected=null;clearCoach();$('engine-status').textContent='Stockfish played '+played.san;$('pv').textContent='Engine played '+played.san;$('score').textContent='—';clearLines()}catch{fail('Engine returned an invalid move.');return}
+  try{const played=game.move({from:move.slice(0,2),to:move.slice(2,4),promotion:move[4]});selected=null;lastEngineMove={fen:game.fen(),mode:mode(),san:played.san};clearCoach();$('engine-status').textContent='Stockfish played '+played.san;$('pv').textContent='Engine played '+played.san;$('score').textContent='—';clearLines()}catch{fail('Engine returned an invalid move.');return}
  }
  worker?.terminate();worker=null;render();return;
  }
