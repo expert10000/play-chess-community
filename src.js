@@ -125,6 +125,9 @@ function render(){
  $('status').textContent=preview?'Read-only continuation preview · '+(display.turn()==='w'?'White':'Black')+' to move':game.isCheckmate()?(puzzle?'Puzzle complete! ':'')+'Checkmate — '+(game.turn()==='w'?'Black':'White')+' wins.':game.isDraw()?'Draw.':(game.turn()==='w'?'White':'Black')+' to move'+(game.isCheck()?' · Check':'');
  if(!preview&&!game.isGameOver()&&engineTurn())$('status').textContent=(game.turn()==='w'?'White':'Black')+' · Stockfish '+(worker?'thinking…':'to move');
  $('resume-engine').hidden=!(engineTurn()&&!game.isGameOver()&&!worker);
+ $('pause-engine').hidden=!(engineTurn()&&!game.isGameOver()&&worker);
+ const last=game.history({verbose:true}).at(-1);
+ $('last-engine-move').textContent=last&&last.color===engineSide(mode())?'Stockfish’s last move: '+last.san:'';
  if(engineTurn()&&!game.isGameOver()&&!proposal)$('coach-result').textContent='Wait for Stockfish to play, then propose your next move.';
  $('coach-turn').textContent=game.isGameOver()?'Game finished.':engineTurn()?'Stockfish is the '+(game.turn()==='w'?'White':'Black')+' player.':(engineSide(mode())?'Your turn — ':'')+(game.turn()==='w'?'White':'Black');
  $('fen').value=game.fen();$('moves').textContent=game.history().map((m,i)=>(i%2===0?Math.floor(i/2)+1+'. ':'')+m).join(' ')||'No moves yet.';
@@ -163,6 +166,7 @@ function start(kind){
  }catch(e){fail(e.message)}
 }
 $('resume-engine').onclick=()=>start('move');
+$('pause-engine').onclick=()=>{cancel();render();};
 $('analyze').onclick=()=>start(engineTurn()?'move':'analysis');$('stop').onclick=()=>{cancel();render()};
 $('reset').onclick=()=>{puzzle=false;game.reset();changed()};
 $('undo').onclick=()=>{undoPlayerTurn(game,mode());changed()};
