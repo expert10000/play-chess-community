@@ -26,7 +26,7 @@ async function propose(move){
  }catch(e){if(controller.signal.aborted||coachAbort!==controller)return;proposal.level='';$('coach-result').dataset.level='';$('coach-result').textContent=e.message+' Choose another move or retry.';render();}
  finally{if(coachAbort===controller)coachAbort=null;}
 }
-$('coach-play').onclick=()=>{if(!proposal||game.fen()!==proposal.fen||$('coach-play').disabled)return;game.move(proposal.move);changed();};
+$('coach-play').onclick=()=>{if(!proposal||game.fen()!==proposal.fen||$('coach-play').disabled)return;game.move({from:proposal.move.from,to:proposal.move.to,promotion:proposal.move.promotion});changed();};
 $('coach-retry').onclick=()=>{clearCoach();selected=null;render();};
 $('coach-launch').onclick=()=>{$('mode').value='coach';flipped=false;changed();location.hash='play';};
 
@@ -75,7 +75,7 @@ function start(kind){
  }};send('uci');
  }catch(e){fail(e.message)}
 }
-$('analyze').onclick=()=>start(engineTurn()?'move':'analysis');$('stop').onclick=cancel;
+$('analyze').onclick=()=>start(engineTurn()?'move':'analysis');$('stop').onclick=()=>{cancel();render()};
 $('reset').onclick=()=>{puzzle=false;game.reset();changed()};
 $('undo').onclick=()=>{game.undo();if(engineTurn())game.undo();changed()};
 $('flip').onclick=()=>{flipped=!flipped;render()};
