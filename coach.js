@@ -1,3 +1,4 @@
+import {createStockfishWorker,workerError} from './engine-worker.js';
 import { Chess } from 'chess.js';
 
 export function parseCoachInfo(line) {
@@ -40,7 +41,7 @@ export function describeLine(fen,pv) {
   return {sans,positions,notes};
 }
 export function formatScore(s){return s.kind==='mate'?(s.value>0?'Mate in '+s.value:s.value<0?'Mated in '+(-s.value):'Mate'):(s.value/100).toFixed(2);}
-export function searchCoach(fen,depth,move,signal,makeWorker=()=>new Worker(new URL('./engine/stockfish-19-lite-single.js',document.baseURI))){
+export function searchCoach(fen,depth,move,signal,makeWorker=createStockfishWorker){
   return new Promise((resolve,reject)=>{
     if(signal.aborted){reject(new Error('Cancelled'));return;}
     let w, timer, done=false, latest=null, phase='uci';
@@ -50,7 +51,7 @@ export function searchCoach(fen,depth,move,signal,makeWorker=()=>new Worker(new 
     try{
       w=makeWorker();
       timer=setTimeout(()=>finish(new Error('Engine timed out; reduce search depth.')),45000);
-      w.onerror=()=>finish(new Error('Stockfish could not load.'));
+      w.onerror=e=>finish(new Error(workerError(e,w)));
       w.onmessage=e=>{if(done)return;for(const raw of String(e.data).split(/\r?\n/)){
         const line=raw.trim();
         if(line==='uciok'&&phase==='uci'){phase='ready';w.postMessage('setoption name Skill Level value 20');w.postMessage('setoption name MultiPV value 1');w.postMessage('isready')}
