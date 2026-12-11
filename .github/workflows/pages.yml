@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,6 +21,20 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      - run: npm install --no-save --no-audit --no-fund playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/browser-smoke.mjs
+      - uses: actions/cache/restore@v4
+        with:
+          path: .pages-assets
+          key: pages-assets-${{ github.sha }}
+          restore-keys: pages-assets-
+      - run: node scripts/retain-pages-assets.mjs
+      - uses: actions/cache/save@v4
+        if: success()
+        with:
+          path: .pages-assets
+          key: pages-assets-${{ github.sha }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -335,3 +335,5 @@ document.querySelectorAll('[data-opening]').forEach(el=>el.onclick=()=>{game=new
 $('puzzle').onclick=()=>{game=new Chess('7k/5Q2/6K1/8/8/8/8/8 w - - 0 1');puzzle=true;lesson()};
 $('puzzle2').onclick=()=>{game=new Chess('6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1');puzzle=true;lesson()};
 changed();
+// The recovery notice is dismissed only after the actual board and CSS initialize.
+if(document.querySelectorAll('#board .square').length===64&&getComputedStyle($('board')).display==='grid')window.dispatchEvent(new Event('playchess-ready'));
