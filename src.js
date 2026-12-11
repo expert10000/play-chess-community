@@ -160,6 +160,10 @@ $('loadfen').onclick=()=>{try{game=new Chess($('fen').value.trim());puzzle=false
 $('loadpgn').onclick=()=>{try{const g=new Chess();g.loadPgn($('pgn').value);game=g;puzzle=false;changed()}catch(e){$('status').textContent='Invalid PGN: '+e.message}};
 $('exportpgn').onclick=()=>$('pgn').value=game.pgn();
 function lesson(){ $('mode').value='analysis';changed();location.hash='play'}
+document.querySelectorAll('[data-training-fen]').forEach(el=>el.onclick=()=>{
+ try{game=new Chess(el.dataset.trainingFen);puzzle=false;$('mode').value='coach';flipped=game.turn()==='b';$('show-threats').checked=true;$('show-tactics').checked=true;changed();location.hash='play';}
+ catch(e){$('status').textContent='Invalid training position: '+e.message;}
+});
 document.querySelectorAll('[data-opening]').forEach(el=>el.onclick=()=>{game=new Chess();for(const m of el.dataset.opening.split(' '))game.move(m);puzzle=false;lesson()});
 $('puzzle').onclick=()=>{game=new Chess('7k/5Q2/6K1/8/8/8/8/8 w - - 0 1');puzzle=true;lesson()};
 $('puzzle2').onclick=()=>{game=new Chess('6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1');puzzle=true;lesson()};
