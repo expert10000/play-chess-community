@@ -13,3 +13,16 @@ Validate UCI startup, score sign, bestmove legality, reset/undo while analysis r
 
 ## Roadmap
 Piece gallery, opening trees, annotated games, community discussions, shared PGN. No online multiplayer or account service yet.
+
+## Training Lab — Move Advisor (first increment)
+Open Training Lab from the homepage, select a piece and a legal destination. The board is not changed until Play proposed move. Two local Stockfish searches compare the best move and candidate at the same depth, from the moving side's perspective. Green: <=40 evaluation units lost; amber: 41–100; red: >100; mate scores handled separately. Scores are normalized engine values, not literal material counts. The sampled continuation reports an immediate opponent capture and net material changes, not a guarantee of future play. Try another move, Stop, changing mode, reset, undo and import cancel pending searches. No server or API.
+
+### Acceptance before merge/deploy
+- npm test and npm run build pass; check the deployed engine loads with the Pages subpath.
+- White and Black candidate scores have the correct orientation; bound-only results are not classified.
+- A hanging queen is warned about; a sound sacrifice need not be red; missed mate and allowed mate are separate cases.
+- Proposal does not alter FEN/PGN/history until confirmed; cancellation and reset cannot commit stale analysis.
+- Check promotion, checkmate, mobile viewport, and keyboard navigation manually.
+- Verify corresponding Stockfish source and license distribution before release.
+
+Next increments: all legal destinations colored on request, board-based continuation preview, threat overlays and fork/pin/skewer detection. The initial increment is integrated into the existing studio via #training, rather than duplicating the board on a separate path.
