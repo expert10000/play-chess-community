@@ -91,3 +91,16 @@ export function coachGuidance({preview,finished,reviewing,opponent,thinking,prop
  if(selected)return quick?'Choose a destination · Your move will be played and analyzed.':'Choose a destination · Review before playing.';
  return 'Your turn · Select a piece, or ask for a hint.';
 }
+
+export function hintStage(stage){
+ return [
+  {action:'Hint',source:false,destination:false},
+  {action:'Show move',source:true,destination:false},
+  {action:'Make move',source:true,destination:true}
+ ][stage]||{action:'Hint',source:false,destination:false};
+}
+export function resolveHint(game,hint,fen){
+ if(!hint||game.isGameOver()||game.fen()!==fen)return null;
+ return game.moves({verbose:true}).find(m=>m.from===hint.from&&m.to===hint.to&&(m.promotion||'')===(hint.promotion||''))||null;
+}
+export function proposalAction(level){return level==='bad'?'Play anyway':level==='warning'?'Play despite warning':'Make move';}

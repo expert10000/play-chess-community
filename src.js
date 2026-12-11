@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import './style.css';
-import {searchCoach,classify,describeLine,formatScore,destinationQuality,evaluateCandidate,coachGuidance} from './coach.js';
+import {searchCoach,classify,describeLine,formatScore,destinationQuality,evaluateCandidate,coachGuidance,hintStage,resolveHint,proposalAction} from './coach.js';
 import {threats,patterns,linePatterns,pieceName} from './tactics.js';
 import {parseInfo,engineSide,engineCommands,isCoach,canCoach,undoPlayerTurn,acceptsEngineMove} from './engine-protocol.js';
 const $=id=>document.getElementById(id);
@@ -9,11 +9,11 @@ const mode=()=>$('mode').value;
 const engineTurn=()=>engineSide(mode())===game.turn();
 const coaching=()=>canCoach(mode(),game);
 const analysisLines=new Map();
-let lastEngineMove=null, lastReview=null, reviewAbort=null, hintAbort=null, hintMove=null, hintText='';
+let lastEngineMove=null, lastReview=null, reviewAbort=null, hintAbort=null, hintMove=null, hintText='', hintStep=0, hintFen=null;
 const quick=()=>$('coach-flow').value==='quick';
 let proposal=null, coachAbort=null, mapAbort=null, mapResults=new Map(), preview=null, previewIndex=0;
 const moveKey=m=>m.from+m.to+(m.promotion||'');
-function clearHint(){hintAbort?.abort();hintAbort=null;hintMove=null;hintText='';}
+function clearHint(){hintAbort?.abort();hintAbort=null;hintMove=null;hintText='';hintStep=0;hintFen=null;}
 function clearReview(){reviewAbort?.abort();reviewAbort=null;lastReview=null;}
 function showReview(){
  $('last-review').hidden=!lastReview||!isCoach(mode());
@@ -50,7 +50,14 @@ async function quickPlay(move){
  }
 }
 async function showHint(){
- if(!coaching()||preview||reviewAbort)return;
+ if(!coaching()||preview||reviewAbort||hintAbort)return;
+ if(hintStep){
+  const legal=resolveHint(game,hintMove,hintFen);
+  if(!legal){clearHint();render();return;}
+  if(hintStep===1){hintStep=2;selected=legal.from;hintText='Suggested move: '+legal.san+' ('+legal.from+' → '+legal.to+'). Press Make move to play it.';render();return;}
+  // Explicit third click accepts the engine suggestion, even in Advisor mode.
+  quickPlay(legal);return;
+ }
  cancel();selected=null;
  const controller=new AbortController(),fen=game.fen();hintAbort=controller;hintText='Finding a strong move…';render();
  try{
@@ -58,12 +65,16 @@ async function showHint(){
   if(controller.signal.aborted||hintAbort!==controller||game.fen()!==fen)return;
   const move=game.moves({verbose:true}).find(m=>moveKey(m)===best.pv[0]);
   if(!move)throw Error('No legal hint returned.');
-  hintMove=move;selected=move.from;hintText='Hint: '+move.san+' ('+move.from+' → '+move.to+') · '+formatScore(best)+'. Choose the blue destination to play or select another piece.';
+  hintMove=move;hintFen=fen;hintStep=1;selected=null;hintText='Suggested piece: '+pieceName(move.piece)+' on '+move.from+'. Press Show move to reveal its destination.';
  }catch(e){if(!controller.signal.aborted&&hintAbort===controller)hintText=e.message;}
  finally{if(hintAbort===controller){hintAbort=null;render();}}
 }
 $('hint-run').onclick=showHint;
 $('coach-flow').onchange=()=>{clearCoach();selected=null;render();};
+$('advisor-toggle').onclick=()=>{if(!coaching()||preview||reviewAbort)return;$('coach-flow').value=quick()?'confirm':'quick';clearCoach();selected=null;render();};
+$('hint-clear').onclick=()=>{clearHint();selected=null;render();};
+$('board-commit').onclick=()=>$('coach-play').click();
+$('board-retry').onclick=()=>$('coach-retry').click();
 
 function clearMap(){mapAbort?.abort();mapAbort=null;mapResults.clear();$('map-status').textContent='Select a piece, then evaluate its destinations.';}
 function clearPreview(){preview=null;previewIndex=0;$('preview-controls').hidden=true;}
@@ -173,7 +184,7 @@ function render(){
  const {marks,tactical}=overlays(display);
  $('map-run').disabled=!!preview||!selected||!!mapAbort||!!reviewAbort||!coaching();$('map-stop').disabled=!mapAbort;
  for(const [ri,r] of ranks.entries())for(const [fi,f] of files.entries()){
- const s=f+r,p=display.get(s),el=document.createElement('button');const quality=preview?null:destinationQuality(mapResults.values(),s);el.className='square '+((fi+ri)%2?'dark':'light') +(!preview&&s===selected?' selected':'')+(targets.includes(s)?' target':'') +(!preview&&proposal?.move.to===s&&proposal.level?' coach-'+proposal.level:quality?' coach-'+quality.level:!preview&&!selected&&lastReview?.to===s?' review-'+lastReview.level:'')+(!preview&&hintMove?.to===s?' hint-target':'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));if(quality)el.title=quality.label+' · '+quality.score;el.setAttribute('aria-disabled',String(!!preview||!!reviewAbort||engineTurn()||game.isGameOver()));el.textContent=p?glyph[p.color][p.type]:'';
+ const s=f+r,p=display.get(s),el=document.createElement('button');const quality=preview?null:destinationQuality(mapResults.values(),s);el.className='square '+((fi+ri)%2?'dark':'light') +(!preview&&s===selected?' selected':'')+(targets.includes(s)?' target':'') +(!preview&&proposal?.move.to===s&&proposal.level?' coach-'+proposal.level:quality?' coach-'+quality.level:!preview&&!selected&&lastReview?.to===s?' review-'+lastReview.level:'')+(!preview&&hintStage(hintStep).destination&&hintMove?.to===s?' hint-target':'')+(!preview&&hintStage(hintStep).source&&hintMove?.from===s?' hint-source':'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));if(quality)el.title=quality.label+' · '+quality.score;el.setAttribute('aria-disabled',String(!!preview||!!reviewAbort||engineTurn()||game.isGameOver()));el.textContent=p?glyph[p.color][p.type]:'';
  if(p)el.classList.add(p.color==='w'?'white-piece':'black-piece');if(marks.has(s)){const marker=document.createElement('span');marker.className='threat-marker '+marks.get(s);marker.textContent=marks.get(s)==='unprotected'?'!':marks.get(s)==='attacked'?'×':'○';el.append(marker);}if(tactical.has(s)){const marker=document.createElement('span');marker.className='tactic-marker '+tactical.get(s);marker.textContent=tactical.get(s)==='source'?'T':'·';el.append(marker);}if(fi===0){let l=document.createElement('small');l.className='rank';l.textContent=r;el.append(l)}if(ri===7){let l=document.createElement('small');l.className='file';l.textContent=f;el.append(l)}el.onclick=()=>click(s);b.append(el)}
  $('status').textContent=preview?'Read-only continuation preview · '+(display.turn()==='w'?'White':'Black')+' to move':game.isCheckmate()?(puzzle?'Puzzle complete! ':'')+'Checkmate — '+(game.turn()==='w'?'Black':'White')+' wins.':game.isDraw()?'Draw.':(game.turn()==='w'?'White':'Black')+' to move'+(game.isCheck()?' · Check':'');
  if(!preview&&!reviewAbort&&!game.isGameOver()&&engineTurn())$('status').textContent=(game.turn()==='w'?'White':'Black')+' · Stockfish '+(worker?'thinking…':'to move');
@@ -183,8 +194,22 @@ function render(){
  if(engineTurn()&&!reviewAbort&&!game.isGameOver()&&!proposal)$('coach-result').textContent='Wait for Stockfish to play, then propose your next move.';
  $('coach-turn').textContent=game.isGameOver()?'Game finished.':engineTurn()?'Stockfish is the '+(game.turn()==='w'?'White':'Black')+' player.':(engineSide(mode())?'Your turn — ':'')+(game.turn()==='w'?'White':'Black');
  if(reviewAbort)$('status').textContent='Move played · Analyzing your decision…';
- $('coach-hint').textContent=coachGuidance({preview:!!preview,finished:game.isGameOver(),reviewing:!!reviewAbort,opponent:engineTurn(),thinking:!!worker,proposing:!!coachAbort&&proposal?.level==='pending',ready:!!proposal?.evidence,selected:!!selected,quick:quick()});
+ $('coach-hint').textContent=hintStep===1?'Hint 1/3 · The blue piece is recommended. Press Show move.':hintStep===2?'Hint 2/3 · Press Make move or select the blue square.':coachGuidance({preview:!!preview,finished:game.isGameOver(),reviewing:!!reviewAbort,opponent:engineTurn(),thinking:!!worker,proposing:!!coachAbort&&proposal?.level==='pending',ready:!!proposal?.evidence,selected:!!selected,quick:quick()});
+ $('assist-toolbar').hidden=!isCoach(mode());
  $('hint-run').disabled=!coaching()||!!preview||!!reviewAbort||!!hintAbort;
+ $('hint-run').textContent=hintAbort?'Finding hint…':hintStage(hintStep).action;
+ $('hint-step').textContent=hintStep===1?'1/3 · Piece':hintStep===2?'2/3 · Move':'Progressive hint · 3 steps';
+ $('hint-clear').hidden=!hintStep&&!hintAbort;
+ $('advisor-toggle').disabled=!coaching()||!!preview||!!reviewAbort;
+ $('advisor-toggle').setAttribute('aria-pressed',String(!quick()));
+ $('advisor-toggle').textContent=quick()?'Advisor: Off':'Advisor: On';
+ $('advisor-label').textContent=quick()?'Play freely · automatic review after moves':'Test a move · green / amber / red before playing';
+ $('coach-play').textContent=proposalAction(proposal?.level);
+ $('board-advisor').hidden=quick()||!proposal||!!preview;
+ $('board-advisor').dataset.level=proposal?.level||'';
+ $('board-advisor-text').textContent=proposal?.review?.title||$('coach-result').textContent;
+ $('board-commit').textContent=proposalAction(proposal?.level);
+ $('board-commit').disabled=$('coach-play').disabled;
  $('hint-text').textContent=hintText;
  $('proposal-controls').hidden=quick();
  $('coach-result').hidden=quick();
@@ -201,7 +226,7 @@ function changed(){
  $('studio').dataset.coach=String(coach);
  $('studio-title').textContent=coach?'Interactive Coach':'Engine laboratory';
  cancel();clearLines();$('score').textContent='—';$('pv').textContent='Position changed.';selected=null;render();if(engineTurn()&&!game.isGameOver())start('move');}
-function click(s){if(preview||reviewAbort||game.isGameOver()||engineTurn())return;const p=game.get(s);if(p?.color===game.turn()){clearCoach();selected=selected===s?null:s;render();if(selected&&coaching()&&$('auto-map').checked)mapMoves();return}if(!selected)return;const m=game.moves({square:selected,verbose:true}).filter(x=>x.to===s);if(!m.length)return;let promotion;if(m.length>1){promotion=prompt('Promote to q, r, b or n','q');if(!['q','r','b','n'].includes(promotion))return}try{if(coaching()){const move=m.find(x=>x.promotion===promotion)||m[0];if(quick())quickPlay(move);else propose(move);return;}game.move({from:selected,to:s,promotion});changed()}catch(e){$('status').textContent=e.message}}
+function click(s){if(preview||reviewAbort||game.isGameOver()||engineTurn())return;const p=game.get(s);if(p?.color===game.turn()){const wasHintSource=hintStep===1&&hintMove?.from===s;clearCoach();selected=wasHintSource?s:selected===s?null:s;render();if(selected&&coaching()&&$('auto-map').checked)mapMoves();return}if(!selected)return;const m=game.moves({square:selected,verbose:true}).filter(x=>x.to===s);if(!m.length)return;let promotion;if(m.length>1){promotion=prompt('Promote to q, r, b or n','q');if(!['q','r','b','n'].includes(promotion))return}try{if(coaching()){const move=m.find(x=>x.promotion===promotion)||m[0];if(hintStep===2&&resolveHint(game,hintMove,hintFen)&&moveKey(move)===moveKey(hintMove))quickPlay(move);else if(quick())quickPlay(move);else propose(move);return;}game.move({from:selected,to:s,promotion});changed()}catch(e){$('status').textContent=e.message}}
 function start(kind){
  if(reviewAbort||game.isGameOver()||(kind==='move'&&!engineTurn()))return;cancel();render();clearLines();$('score').textContent='—';$('pv').textContent='Searching…';
  const ticket=epoch,fen=game.fen(),turn=game.turn(),depth=$('depth').value;
@@ -248,4 +273,4 @@ document.querySelectorAll('[data-training-fen]').forEach(el=>el.onclick=()=>{
 document.querySelectorAll('[data-opening]').forEach(el=>el.onclick=()=>{game=new Chess();for(const m of el.dataset.opening.split(' '))game.move(m);puzzle=false;lesson()});
 $('puzzle').onclick=()=>{game=new Chess('7k/5Q2/6K1/8/8/8/8/8 w - - 0 1');puzzle=true;lesson()};
 $('puzzle2').onclick=()=>{game=new Chess('6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1');puzzle=true;lesson()};
-render();
+changed();
