@@ -177,16 +177,75 @@ function renderLine(info,fen){
  for(const line of [...analysisLines.values()].sort((a,b)=>a.rank-b.rank)){const el=document.createElement('div');el.textContent=line.rank+'. '+(line.bound?'≈':'')+line.score+' · d'+line.depth+' · '+line.san.join(' ');$('lines').append(el);}
  if(info.rank===1){$('score').textContent=(info.bound?'≈':'')+info.score;$('pv').textContent='Depth '+info.depth+' · '+san.join(' ');}
 }
-const glyph={w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'},b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟︎'}};
+// Keep square nodes stable across engine updates and selection changes.
+const glyph={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟︎'};
+const squares=new Map();
+let renderedFen=null,renderedFlip=null,renderedGame=null,renderedPreview=false;
+function boardPoint(square){
+ const file='abcdefgh'.indexOf(square[0]),rank=Number(square[1])-1;
+ return flipped?[7.5-file,rank+.5]:[file+.5,7.5-rank];
+}
+function drawHintArrow(){
+ const path=$('hint-arrow-path');
+ if(preview||hintStep!==2||!hintMove){path.removeAttribute('d');return;}
+ const [x,y]=boardPoint(hintMove.from),[tx,ty]=boardPoint(hintMove.to);
+ const length=Math.hypot(tx-x,ty-y),dx=(tx-x)/length,dy=(ty-y)/length;
+ path.setAttribute('d','M '+(x+dx*.32)+' '+(y+dy*.32)+' L '+(tx-dx*.27)+' '+(ty-dy*.27));
+}
+function updatePlayers(display){
+ const top=flipped?'w':'b',bottom=flipped?'b':'w',computer=engineSide(mode());
+ for(const [slot,color] of [['top',top],['bottom',bottom]]){
+  const name=computer===color?'Stockfish':computer?'You':color==='w'?'White player':'Black player';
+  $(slot+'-player').textContent=name;
+  $(slot+'-side').textContent=(color==='w'?'White':'Black')+(name==='Stockfish'?' · Local engine':'');
+  $(slot+'-turn').hidden=display.turn()!==color||display.isGameOver();
+  $(slot+'-turn').textContent=preview?'Preview turn':color===computer&&worker?'Thinking…':'To move';
+  $(slot+'-player').closest('.game-strip').dataset.active=String(!$(slot+'-turn').hidden);
+ }
+}
 function render(){
- const b=$('board');b.replaceChildren();let files=[...'abcdefgh'],ranks=[8,7,6,5,4,3,2,1];if(flipped){files.reverse();ranks.reverse()}
+ const b=$('board');let files=[...'abcdefgh'],ranks=[8,7,6,5,4,3,2,1];if(flipped){files.reverse();ranks.reverse()}
  const display=preview?new Chess(preview.positions[previewIndex]):game;
+ const fen=display.fen(),last=game.history({verbose:true}).at(-1),inCheck=display.isCheck();
+ const animate=!!last&&!preview&&!renderedPreview&&renderedGame===game&&renderedFlip===flipped&&renderedFen!==fen&&last.before===renderedFen;
  const targets=!preview&&!reviewAbort&&!engineTurn()&&selected?game.moves({square:selected,verbose:true}).map(m=>m.to):[];
  const {marks,tactical}=overlays(display);
  $('map-run').disabled=!!preview||!selected||!!mapAbort||!!reviewAbort||!coaching();$('map-stop').disabled=!mapAbort;
+ const reorder=squares.size===0||renderedFlip!==flipped;
  for(const [ri,r] of ranks.entries())for(const [fi,f] of files.entries()){
- const s=f+r,p=display.get(s),el=document.createElement('button');const quality=preview?null:destinationQuality(mapResults.values(),s);el.className='square '+((fi+ri)%2?'dark':'light') +(!preview&&s===selected?' selected':'')+(targets.includes(s)?' target':'') +(!preview&&proposal?.move.to===s&&proposal.level?' coach-'+proposal.level:quality?' coach-'+quality.level:!preview&&!selected&&lastReview?.to===s?' review-'+lastReview.level:'')+(!preview&&hintStage(hintStep).destination&&hintMove?.to===s?' hint-target':'')+(!preview&&hintStage(hintStep).source&&hintMove?.from===s?' hint-source':'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));if(quality)el.title=quality.label+' · '+quality.score;el.setAttribute('aria-disabled',String(!!preview||!!reviewAbort||engineTurn()||game.isGameOver()));el.textContent=p?glyph[p.color][p.type]:'';
- if(p)el.classList.add(p.color==='w'?'white-piece':'black-piece');if(marks.has(s)){const marker=document.createElement('span');marker.className='threat-marker '+marks.get(s);marker.textContent=marks.get(s)==='unprotected'?'!':marks.get(s)==='attacked'?'×':'○';el.append(marker);}if(tactical.has(s)){const marker=document.createElement('span');marker.className='tactic-marker '+tactical.get(s);marker.textContent=tactical.get(s)==='source'?'T':'·';el.append(marker);}if(fi===0){let l=document.createElement('small');l.className='rank';l.textContent=r;el.append(l)}if(ri===7){let l=document.createElement('small');l.className='file';l.textContent=f;el.append(l)}el.onclick=()=>click(s);b.append(el)}
+  const s=f+r,p=display.get(s),quality=preview?null:destinationQuality(mapResults.values(),s);
+  let el=squares.get(s);
+  if(!el){
+   el=document.createElement('button');el.type='button';el.dataset.square=s;
+   const piece=document.createElement('span');piece.className='piece';piece.setAttribute('aria-hidden','true');
+   const rank=document.createElement('small');rank.className='rank';
+   const file=document.createElement('small');file.className='file';
+   const threat=document.createElement('span');threat.className='threat-marker';
+   const tactic=document.createElement('span');tactic.className='tactic-marker';
+   el.append(piece,rank,file,threat,tactic);el.onclick=()=>click(s);squares.set(s,el);
+  }
+  const [piece,rank,file,threat,tactic]=el.children;
+  const level=!preview&&proposal?.move.to===s&&proposal.level?'coach-'+proposal.level:quality?'coach-'+quality.level:!preview&&!selected&&lastReview?.to===s?'review-'+lastReview.level:'';
+  el.className=['square',(fi+ri)%2?'dark':'light',!preview&&s===selected?'selected':'',targets.includes(s)?'target':'',level,!preview&&hintStage(hintStep).destination&&hintMove?.to===s?'hint-target':'',!preview&&hintStage(hintStep).source&&hintMove?.from===s?'hint-source':'',p?(p.color==='w'?'white-piece':'black-piece'):'',!preview&&last&&(last.from===s||last.to===s)?'last-move':'',p?.type==='k'&&p.color===display.turn()&&inCheck?'king-check':''].filter(Boolean).join(' ');
+  el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+pieceName(p.type):'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));
+  el.title=quality?quality.label+' · '+quality.score:'';
+  el.setAttribute('aria-disabled',String(!!preview||!!reviewAbort||engineTurn()||game.isGameOver()));
+  const symbol=p?glyph[p.type]:'';
+  if(piece.textContent!==symbol||piece.dataset.color!==(p?.color||'')){piece.textContent=symbol;piece.dataset.color=p?.color||'';}
+  rank.hidden=fi!==0;rank.textContent=fi===0?r:'';
+  file.hidden=ri!==7;file.textContent=ri===7?f:'';
+  threat.hidden=!marks.has(s);threat.className='threat-marker '+(marks.get(s)||'');threat.textContent=marks.get(s)==='unprotected'?'!':marks.get(s)==='attacked'?'×':'○';
+  tactic.hidden=!tactical.has(s);tactic.className='tactic-marker '+(tactical.get(s)||'');tactic.textContent=tactical.get(s)==='source'?'T':'·';
+  if(reorder)b.append(el);
+  if(animate&&last.to===s&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&piece.animate){
+   const [x,y]=boardPoint(last.from),[tx,ty]=boardPoint(last.to);
+   piece.getAnimations().forEach(a=>a.cancel());
+   piece.animate([{transform:'translate('+((x-tx)*100)+'%,'+((y-ty)*100)+'%)'},{transform:'translate(0,0)'}],{duration:180,easing:'cubic-bezier(.2,.8,.2,1)'});
+  }
+ }
+ renderedFen=fen;renderedFlip=flipped;renderedGame=game;renderedPreview=!!preview;
+ drawHintArrow();updatePlayers(display);
+ $('status').dataset.state=preview?'preview':reviewAbort||worker&&engineTurn()?'busy':game.isGameOver()?'finished':engineTurn()?'opponent':'ready';
  $('status').textContent=preview?'Read-only continuation preview · '+(display.turn()==='w'?'White':'Black')+' to move':game.isCheckmate()?(puzzle?'Puzzle complete! ':'')+'Checkmate — '+(game.turn()==='w'?'Black':'White')+' wins.':game.isDraw()?'Draw.':(game.turn()==='w'?'White':'Black')+' to move'+(game.isCheck()?' · Check':'');
  if(!preview&&!reviewAbort&&!game.isGameOver()&&engineTurn())$('status').textContent=(game.turn()==='w'?'White':'Black')+' · Stockfish '+(worker?'thinking…':'to move');
  $('resume-engine').hidden=!(engineTurn()&&!game.isGameOver()&&!worker&&!reviewAbort);
@@ -200,6 +259,7 @@ function render(){
  $('hint-run').disabled=!coaching()||!!preview||!!reviewAbort||!!hintAbort;
  $('hint-run').textContent=hintAbort?'Finding hint…':hintStage(hintStep).action;
  $('hint-step').textContent=hintStep===1?'1/3 · Piece':hintStep===2?'2/3 · Move':'Progressive hint · 3 steps';
+ $('hint-progress').dataset.step=String(hintStep);
  $('hint-clear').hidden=!hintStep&&!hintAbort;
  $('advisor-toggle').disabled=!coaching()||!!preview||!!reviewAbort;
  $('advisor-toggle').setAttribute('aria-pressed',String(!quick()));
