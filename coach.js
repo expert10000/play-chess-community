@@ -66,3 +66,10 @@ export function searchCoach(fen,depth,move,signal,makeWorker=()=>new Worker(new 
     }catch(e){finish(e)}
   });
 }
+
+// A promotion destination may represent four different legal moves. Display the
+// best known classification, but require a specific promotion for final review.
+export function destinationQuality(results,square){
+ const rank={good:0,warning:1,bad:2,unknown:3};
+ return [...results].filter(x=>x.move.to===square).sort((a,b)=>rank[a.level]-rank[b.level])[0];
+}
