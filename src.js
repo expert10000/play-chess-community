@@ -206,7 +206,7 @@ function updatePlayers(display){
 function render(){
  const b=$('board');let files=[...'abcdefgh'],ranks=[8,7,6,5,4,3,2,1];if(flipped){files.reverse();ranks.reverse()}
  const display=preview?new Chess(preview.positions[previewIndex]):game;
- const fen=display.fen(),last=game.history({verbose:true}).at(-1);
+ const fen=display.fen(),last=game.history({verbose:true}).at(-1),inCheck=display.isCheck();
  const animate=!!last&&!preview&&!renderedPreview&&renderedGame===game&&renderedFlip===flipped&&renderedFen!==fen&&last.before===renderedFen;
  const targets=!preview&&!reviewAbort&&!engineTurn()&&selected?game.moves({square:selected,verbose:true}).map(m=>m.to):[];
  const {marks,tactical}=overlays(display);
@@ -226,7 +226,7 @@ function render(){
   }
   const [piece,rank,file,threat,tactic]=el.children;
   const level=!preview&&proposal?.move.to===s&&proposal.level?'coach-'+proposal.level:quality?'coach-'+quality.level:!preview&&!selected&&lastReview?.to===s?'review-'+lastReview.level:'';
-  el.className=['square',(fi+ri)%2?'dark':'light',!preview&&s===selected?'selected':'',targets.includes(s)?'target':'',level,!preview&&hintStage(hintStep).destination&&hintMove?.to===s?'hint-target':'',!preview&&hintStage(hintStep).source&&hintMove?.from===s?'hint-source':'',p?(p.color==='w'?'white-piece':'black-piece'):'',!preview&&last&&(last.from===s||last.to===s)?'last-move':'',p?.type==='k'&&p.color===display.turn()&&display.isCheck()?'king-check':''].filter(Boolean).join(' ');
+  el.className=['square',(fi+ri)%2?'dark':'light',!preview&&s===selected?'selected':'',targets.includes(s)?'target':'',level,!preview&&hintStage(hintStep).destination&&hintMove?.to===s?'hint-target':'',!preview&&hintStage(hintStep).source&&hintMove?.from===s?'hint-source':'',p?(p.color==='w'?'white-piece':'black-piece'):'',!preview&&last&&(last.from===s||last.to===s)?'last-move':'',p?.type==='k'&&p.color===display.turn()&&inCheck?'king-check':''].filter(Boolean).join(' ');
   el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+pieceName(p.type):'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));
   el.title=quality?quality.label+' · '+quality.score:'';
   el.setAttribute('aria-disabled',String(!!preview||!!reviewAbort||engineTurn()||game.isGameOver()));
