@@ -58,7 +58,7 @@ export function searchCoach(fen,depth,move,signal,makeWorker=()=>new Worker(new 
         else if(phase==='search'&&line.startsWith('info ')){const info=parseCoachInfo(line);if(info&&(!move||info.pv[0]===move)&&(!latest||info.depth>=latest.depth))latest=info;}
         else if(phase==='search'&&line.startsWith('bestmove ')){
           const bestmove=line.split(/\s+/)[1];
-          if(!latest||latest.depth<depth||latest.pv[0]!==bestmove||(move&&bestmove!==move)){finish(new Error('No complete engine evaluation; try again.'));return;}
+          if(!latest||(latest.depth<depth&&latest.kind!=='mate')||latest.pv[0]!==bestmove||(move&&bestmove!==move)){finish(new Error('No complete engine evaluation; try again.'));return;}
           finish(null,latest);return;
         }
       }};
