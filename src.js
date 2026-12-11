@@ -1,10 +1,35 @@
 import { Chess } from 'chess.js';
 import './style.css';
+import {searchCoach,classify,describeLine,formatScore} from './coach.js';
 import {parseInfo,engineSide,engineCommands} from './engine-protocol.js';
 const $=id=>document.getElementById(id);
 let game=new Chess(), selected=null, flipped=false, worker=null, epoch=0, puzzle=false, timeout=null;
 const engineTurn=()=>engineSide($('mode').value)===game.turn();
 const analysisLines=new Map();
+let proposal=null, coachAbort=null;
+function clearCoach(){coachAbort?.abort();coachAbort=null;proposal=null;$('coach-result').dataset.level='';$('coach-result').textContent='Select a piece and propose a legal move.';$('coach-play').disabled=true;$('coach-retry').disabled=true;$('coach-line').textContent='';}
+async function propose(move){
+ cancel();clearLines();$('score').textContent='—';$('pv').textContent='Coach analysis uses the moving player’s perspective.';
+ const fen=game.fen(), depth=Math.min(16,Number($('depth').value)), uci=move.from+move.to+(move.promotion||'');
+ const controller=new AbortController();coachAbort=controller;proposal={move,fen,level:'pending'};
+ $('coach-result').textContent='Analyzing '+move.san+'…';$('coach-result').dataset.level='pending';$('coach-retry').disabled=false;render();
+ try{
+  const best=await searchCoach(fen,depth,null,controller.signal);
+  const trial=best.pv[0]===uci?best:await searchCoach(fen,depth,uci,controller.signal);
+  if(controller.signal.aborted||coachAbort!==controller||game.fen()!==fen)return;
+  const result=classify(best,trial), evidence=describeLine(fen,trial.pv);
+  proposal.level=result.level;
+  $('coach-result').dataset.level=result.level;
+  $('coach-result').textContent=result.label+' · '+move.san+' · Best: '+formatScore(best)+' / yours: '+formatScore(trial)+(result.loss===null?'':' · Loss: '+(result.loss/100).toFixed(2))+' · depth '+depth+'. '+evidence.notes.join(' ');
+  $('coach-line').textContent='Sampled continuation: '+evidence.sans.join(' ');
+  $('coach-play').disabled=false;render();
+ }catch(e){if(controller.signal.aborted||coachAbort!==controller)return;proposal.level='';$('coach-result').dataset.level='';$('coach-result').textContent=e.message+' Choose another move or retry.';render();}
+ finally{if(coachAbort===controller)coachAbort=null;}
+}
+$('coach-play').onclick=()=>{if(!proposal||game.fen()!==proposal.fen||$('coach-play').disabled)return;game.move(proposal.move);changed();};
+$('coach-retry').onclick=()=>{clearCoach();selected=null;render();};
+$('coach-launch').onclick=()=>{$('mode').value='coach';flipped=false;changed();location.hash='play';};
+
 function clearLines(){analysisLines.clear();$('lines').replaceChildren();}
 function renderLine(info,fen){
  const g=new Chess(fen),san=[];
@@ -20,14 +45,14 @@ function render(){
  const b=$('board');b.replaceChildren();let files=[...'abcdefgh'],ranks=[8,7,6,5,4,3,2,1];if(flipped){files.reverse();ranks.reverse()}
  const targets=selected?game.moves({square:selected,verbose:true}).map(m=>m.to):[];
  for(const [ri,r] of ranks.entries())for(const [fi,f] of files.entries()){
- const s=f+r,p=game.get(s),el=document.createElement('button');el.className='square '+((fi+ri)%2?'dark':'light')+(s===selected?' selected':'')+(targets.includes(s)?' target':'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:''));el.textContent=p?glyph[p.color][p.type]:'';
+ const s=f+r,p=game.get(s),el=document.createElement('button');el.className='square '+((fi+ri)%2?'dark':'light')+(s===selected?' selected':'')+(targets.includes(s)?' target':'')+(proposal?.move.to===s&&proposal.level?' coach-'+proposal.level:'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:''));el.textContent=p?glyph[p.color][p.type]:'';
  if(p)el.classList.add(p.color==='w'?'white-piece':'black-piece');if(fi===0){let l=document.createElement('small');l.className='rank';l.textContent=r;el.append(l)}if(ri===7){let l=document.createElement('small');l.className='file';l.textContent=f;el.append(l)}el.onclick=()=>click(s);b.append(el)}
  $('status').textContent=game.isCheckmate()?(puzzle?'Puzzle complete! ':'')+'Checkmate — '+(game.turn()==='w'?'Black':'White')+' wins.':game.isDraw()?'Draw.':(game.turn()==='w'?'White':'Black')+' to move'+(game.isCheck()?' · Check':'');
  $('fen').value=game.fen();$('moves').textContent=game.history().map((m,i)=>(i%2===0?Math.floor(i/2)+1+'. ':'')+m).join(' ')||'No moves yet.';
 }
-function cancel(){clearTimeout(timeout);timeout=null;epoch++;if(worker)worker.terminate();worker=null;$('engine-status').textContent='Engine idle.';}
-function changed(){cancel();clearLines();$('score').textContent='—';$('pv').textContent='Position changed.';selected=null;render();if(engineTurn()&&!game.isGameOver())start('move');}
-function click(s){if(game.isGameOver()||engineTurn())return;const p=game.get(s);if(p?.color===game.turn()){selected=selected===s?null:s;render();return}if(!selected)return;const m=game.moves({square:selected,verbose:true}).filter(x=>x.to===s);if(!m.length)return;let promotion;if(m.length>1){promotion=prompt('Promote to q, r, b or n','q');if(!['q','r','b','n'].includes(promotion))return}try{game.move({from:selected,to:s,promotion});changed()}catch(e){$('status').textContent=e.message}}
+function cancel(){clearCoach();clearTimeout(timeout);timeout=null;epoch++;if(worker)worker.terminate();worker=null;$('engine-status').textContent='Engine idle.';}
+function changed(){$('coach-panel').hidden=$('mode').value!=='coach';cancel();clearLines();$('score').textContent='—';$('pv').textContent='Position changed.';selected=null;render();if(engineTurn()&&!game.isGameOver())start('move');}
+function click(s){if(game.isGameOver()||engineTurn())return;const p=game.get(s);if(p?.color===game.turn()){clearCoach();selected=selected===s?null:s;render();return}if(!selected)return;const m=game.moves({square:selected,verbose:true}).filter(x=>x.to===s);if(!m.length)return;let promotion;if(m.length>1){promotion=prompt('Promote to q, r, b or n','q');if(!['q','r','b','n'].includes(promotion))return}try{if($('mode').value==='coach'){const move=m.find(x=>x.promotion===promotion)||m[0];propose(move);return;}game.move({from:selected,to:s,promotion});changed()}catch(e){$('status').textContent=e.message}}
 function start(kind){
  if(game.isGameOver())return;cancel();clearLines();$('score').textContent='—';$('pv').textContent='Searching…';
  const ticket=epoch,fen=game.fen(),turn=game.turn(),depth=$('depth').value;
