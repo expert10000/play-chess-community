@@ -73,6 +73,8 @@ $('hint-run').onclick=showHint;
 $('coach-flow').onchange=()=>{clearCoach();selected=null;render();};
 $('advisor-toggle').onclick=()=>{if(!coaching()||preview||reviewAbort)return;$('coach-flow').value=quick()?'confirm':'quick';clearCoach();selected=null;render();};
 $('hint-clear').onclick=()=>{clearHint();selected=null;render();};
+$('board-commit').onclick=()=>$('coach-play').click();
+$('board-retry').onclick=()=>$('coach-retry').click();
 
 function clearMap(){mapAbort?.abort();mapAbort=null;mapResults.clear();$('map-status').textContent='Select a piece, then evaluate its destinations.';}
 function clearPreview(){preview=null;previewIndex=0;$('preview-controls').hidden=true;}
@@ -203,6 +205,11 @@ function render(){
  $('advisor-toggle').textContent=quick()?'Advisor: Off':'Advisor: On';
  $('advisor-label').textContent=quick()?'Play freely · automatic review after moves':'Test a move · green / amber / red before playing';
  $('coach-play').textContent=proposalAction(proposal?.level);
+ $('board-advisor').hidden=quick()||!proposal||!!preview;
+ $('board-advisor').dataset.level=proposal?.level||'';
+ $('board-advisor-text').textContent=proposal?.review?.title||$('coach-result').textContent;
+ $('board-commit').textContent=proposalAction(proposal?.level);
+ $('board-commit').disabled=$('coach-play').disabled;
  $('hint-text').textContent=hintText;
  $('proposal-controls').hidden=quick();
  $('coach-result').hidden=quick();
