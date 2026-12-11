@@ -35,3 +35,11 @@ Open Training Lab from the homepage, select a piece and a legal destination. The
 
 ### Additional acceptance
 Check rapid piece changes, map cancellation, reset and import during a search, underpromotion, early mate score, preview back/next/return, FEN/PGN preservation, overlay labels in both orientations, and responsive touch targets. Run on desktop and mobile with the real WASM engine. Verify GPL corresponding source before public release.
+
+## Coached games (v0.3)
+- Training Lab / Play White vs Stockfish: propose, review and confirm a White move; Stockfish automatically replies as Black.
+- Training Lab / Play Black vs Stockfish: board flips, Stockfish opens as White and responds after each confirmed Black move.
+- Training Lab / Move Advisor (both sides): retain manual analysis. The two uncoached engine modes remain available.
+- Move Advisor searches at full strength; the opponent uses the selected game skill. The coach panel is first, with optional automatic destination evaluation and collapsible advanced settings.
+- Undo restores the previous human decision position (one or two plies); Black's initial engine opening is retained. Pause Stockfish and Continue controls allow interruption and retry. Preview never commits moves. Switching modes retains the current position; use New game to restart.
+- Acceptance: play both colors using a real browser, cancel a pending reply, undo during and after reply, check terminal game behavior, compare opponent skill vs coach strength, verify automatic map cancellation and mobile layout. Automated tests cover the pure turn/undo/legality functions; real browser qualification remains separate.
