@@ -73,3 +73,21 @@ export function destinationQuality(results,square){
  const rank={good:0,warning:1,bad:2,unknown:3};
  return [...results].filter(x=>x.move.to===square).sort((a,b)=>rank[a.level]-rank[b.level])[0];
 }
+
+export async function evaluateCandidate(fen,depth,move,signal,search=searchCoach){
+ const best=await search(fen,depth,null,signal);
+ if(signal.aborted)throw new Error('Cancelled');
+ const trial=best.pv[0]===move?best:await search(fen,depth,move,signal);
+ if(signal.aborted)throw new Error('Cancelled');
+ return {best,trial,result:classify(best,trial),evidence:describeLine(fen,trial.pv)};
+}
+export function coachGuidance({preview,finished,reviewing,opponent,thinking,proposing,ready,selected,quick}){
+ if(preview)return 'Preview only · Return to game to continue.';
+ if(reviewing)return 'Move played · Analyzing your decision automatically.';
+ if(finished)return 'Game finished · Review your last move or start a new game.';
+ if(opponent)return thinking?'Stockfish is thinking…':'Stockfish paused · Continue to resume.';
+ if(ready)return 'Review the advice · Play the proposed move or try another.';
+ if(proposing)return 'Analyzing your proposed move…';
+ if(selected)return quick?'Choose a destination · Your move will be played and analyzed.':'Choose a destination · Review before playing.';
+ return 'Your turn · Select a piece, or ask for a hint.';
+}
