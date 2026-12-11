@@ -24,6 +24,8 @@ try{
  page.on('response',r=>{if(r.status()>=400||r.url().includes('/engine/'))console.log('HTTP',r.status(),r.url());});
  await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?v=smoke#play');
  await page.locator('#hint-run').waitFor();
+ assert.equal(await page.locator('#board').evaluate(el=>getComputedStyle(el).display),'grid');
+ assert.equal(await page.locator('#startup-recovery').isVisible(),false);
  await mkdir('artifacts/studio',{recursive:true});
  assert.equal(await page.locator('#board .square').count(),64);
  assert.equal(await page.locator('#board svg.staunton-piece').count(),32);
@@ -68,5 +70,16 @@ try{
  assert.ok(await page.locator('#advisor-toggle').isVisible());
  await page.screenshot({path:'artifacts/studio/mobile.png',fullPage:false});
  assert.deepEqual(errors,[]);
+ const broken=await browser.newPage();
+ await broken.route('**/assets/*.js',route=>route.abort());
+ await broken.goto('http://127.0.0.1:'+server.address().port+prefix+'?v=broken#play');
+ await broken.locator('#startup-recovery').waitFor({state:'visible',timeout:15000});
+ assert.ok(await broken.locator('#reload-studio').isVisible());
+ await broken.unrouteAll();
+ await broken.locator('#reload-studio').click();
+ await broken.locator('#hint-run').waitFor();
+ assert.equal(await broken.locator('#board .square').count(),64);
+ assert.equal(await broken.locator('#startup-recovery').isVisible(),false);
+ await broken.close();
  console.log('PASS: real WASM Hint → Show move → Make move → automatic reply at project subpath');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
