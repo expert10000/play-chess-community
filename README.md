@@ -25,4 +25,13 @@ Open Training Lab from the homepage, select a piece and a legal destination. The
 - Check promotion, checkmate, mobile viewport, and keyboard navigation manually.
 - Verify corresponding Stockfish source and license distribution before release.
 
-Next increments: all legal destinations colored on request, board-based continuation preview, threat overlays and fork/pin/skewer detection. The initial increment is integrated into the existing studio via #training, rather than duplicating the board on a separate path.
+### Training Lab stages 2–5
+- Move Quality Map: select one piece, then evaluate all legal moves at depth 8–10 (bounded by the selected depth). Searches are sequential and cancellable. A promotion square shows its best known variant; select the promotion explicitly for individual review. Gray means evaluation unavailable. The map is a shallow estimate, not a proof.
+- Threat Explorer: geometric attacks and defenders on both sides. ! means attacked without geometric defense, × attacked with defense, ○ undefended but not currently attacked. Pinned pieces can still appear as geometric attackers; these overlays are not legal capture or exchange proofs.
+- What If?: navigate up to eight plies of the candidate PV on the main board. The FEN input, PGN export and actual history remain those of the original game. Return to game to confirm or reject.
+- Tactical Explorer: geometric non-pawn double attacks, absolute and relative pin candidates, skewer candidates, and newly opened attacks by stationary sliders in the sampled PV. Not exhaustive tactical or material verification. 
+- Three example positions open directly in training mode. All five modules share the existing chessboard at #training/#play.
+- No change to Android, no new dependencies and no server.
+
+### Additional acceptance
+Check rapid piece changes, map cancellation, reset and import during a search, underpromotion, early mate score, preview back/next/return, FEN/PGN preservation, overlay labels in both orientations, and responsive touch targets. Run on desktop and mobile with the real WASM engine. Verify GPL corresponding source before public release.
