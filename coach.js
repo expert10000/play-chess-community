@@ -1,0 +1,75 @@
+import { Chess } from 'chess.js';
+
+export function parseCoachInfo(line) {
+  const m=line.match(/\bscore (cp|mate) (-?\d+)/), d=line.match(/\bdepth (\d+)/), p=line.match(/\bpv (.+)/);
+  if(!line.startsWith('info ')||!m||!d||!p||/\b(lowerbound|upperbound)\b/.test(line))return null;
+  return {kind:m[1],value:Number(m[2]),depth:Number(d[1]),pv:p[1].trim().split(/\s+/)};
+}
+export function classify(best, trial) {
+  if(best.kind==='mate'||trial.kind==='mate'){
+    if(trial.kind==='mate'&&trial.value>0)return {level:'good',label:'Winning mate',loss:null};
+    if(best.kind==='mate'&&best.value>0)return {level:'bad',label:'Missed forced mate',loss:null};
+    if(trial.kind==='mate'&&trial.value<0&&!(best.kind==='mate'&&best.value<0))return {level:'bad',label:'Allows forced mate',loss:null};
+    if(best.kind==='mate'&&best.value<0&&trial.kind==='mate'&&trial.value<0)
+      return {level:'warning',label:'Forced mate against you',loss:null};
+    return {level:'warning',label:'Mate evaluation changed — recheck',loss:null};
+  }
+  if(trial.value>best.value+20)return {level:'warning',label:'Search disagreement — recheck',loss:null};
+  const loss=Math.max(0,best.value-trial.value);
+  return {level:loss<=40?'good':loss<=100?'warning':'bad',label:loss<=40?'Good move':loss<=100?'Inaccuracy':'Mistake / blunder',loss};
+}
+const values={p:1,n:3,b:3,r:5,q:9,k:0};
+const names={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'};
+const uci=m=>({from:m.slice(0,2),to:m.slice(2,4),promotion:m[4]});
+export function describeLine(fen,pv) {
+  const g=new Chess(fen), mover=g.turn(), sans=[], positions=[g.fen()];
+  let balance=0, reply=null;
+  for(const [i,m] of pv.slice(0,8).entries()){
+    let move;try{move=g.move(uci(m))}catch{break}
+    sans.push(move.san);positions.push(g.fen());
+    const sign=move.color===mover?1:-1;
+    if(move.captured)balance+=sign*values[move.captured];
+    if(move.promotion)balance+=sign*(values[move.promotion]-1);
+    if(i===1&&move.captured)reply='Opponent can capture your '+names[move.captured]+' with '+move.san+'.';
+  }
+  const notes=[];
+  if(reply)notes.push(reply);
+  if(balance<0)notes.push('Net material loss of about '+(-balance)+' pawn units in this sampled continuation; compensation may exist.');
+  if(balance>0)notes.push('Net material gain of about '+balance+' pawn units in this sampled continuation.');
+  if(!notes.length)notes.push('No net material change detected in the sampled continuation; use the engine score to assess positional effects.');
+  return {sans,positions,notes};
+}
+export function formatScore(s){return s.kind==='mate'?(s.value>0?'Mate in '+s.value:s.value<0?'Mated in '+(-s.value):'Mate'):(s.value/100).toFixed(2);}
+export function searchCoach(fen,depth,move,signal,makeWorker=()=>new Worker(new URL('./engine/stockfish-19-lite-single.js',document.baseURI))){
+  return new Promise((resolve,reject)=>{
+    if(signal.aborted){reject(new Error('Cancelled'));return;}
+    let w, timer, done=false, latest=null, phase='uci';
+    function finish(error,result){if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',abort);w?.terminate();error?reject(error):resolve(result);}
+    function abort(){finish(new Error('Cancelled'))}
+    signal.addEventListener('abort',abort,{once:true});
+    try{
+      w=makeWorker();
+      timer=setTimeout(()=>finish(new Error('Engine timed out; reduce search depth.')),45000);
+      w.onerror=()=>finish(new Error('Stockfish could not load.'));
+      w.onmessage=e=>{if(done)return;for(const raw of String(e.data).split(/\r?\n/)){
+        const line=raw.trim();
+        if(line==='uciok'&&phase==='uci'){phase='ready';w.postMessage('setoption name Skill Level value 20');w.postMessage('setoption name MultiPV value 1');w.postMessage('isready')}
+        else if(line==='readyok'&&phase==='ready'){phase='search';w.postMessage('position fen '+fen);w.postMessage('go depth '+depth+(move?' searchmoves '+move:''))}
+        else if(phase==='search'&&line.startsWith('info ')){const info=parseCoachInfo(line);if(info&&(!move||info.pv[0]===move)&&(!latest||info.depth>=latest.depth))latest=info;}
+        else if(phase==='search'&&line.startsWith('bestmove ')){
+          const bestmove=line.split(/\s+/)[1];
+          if(!latest||(latest.depth<depth&&latest.kind!=='mate')||latest.pv[0]!==bestmove||(move&&bestmove!==move)){finish(new Error('No complete engine evaluation; try again.'));return;}
+          finish(null,latest);return;
+        }
+      }};
+      w.postMessage('uci');
+    }catch(e){finish(e)}
+  });
+}
+
+// A promotion destination may represent four different legal moves. Display the
+// best known classification, but require a specific promotion for final review.
+export function destinationQuality(results,square){
+ const rank={good:0,warning:1,bad:2,unknown:3};
+ return [...results].filter(x=>x.move.to===square).sort((a,b)=>rank[a.level]-rank[b.level])[0];
+}
