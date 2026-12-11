@@ -12,5 +12,6 @@ const base=`<path d="M19 45 H45 L48 50 H16 Z"/><path d="M16 50 H48 Q53 50 53 56 
 export function stauntonSvg(type,color){
  if(!Object.hasOwn(shapes,type)||!['w','b'].includes(color))return '';
  const white=color==='w',body=white?'#fff5dc':'#29312f',outline=white?'#514a3e':'#101918',detail=white?'#8a806b':'#9ba6a0';
- return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true" focusable="false" class="staunton-piece" data-piece="${color}${type}"><g fill="${body}" stroke="${outline}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${shapes[type]}${base}</g><style>.detail{fill:none;stroke:${detail};stroke-width:1.6}.eye{fill:${outline};stroke:none}</style></svg>`;
+ const drawing=(shapes[type]+base).replaceAll('class="detail"',`fill="none" stroke="${detail}" stroke-width="1.6"`).replaceAll('class="eye"',`fill="${white?outline:detail}" stroke="none"`);
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true" focusable="false" class="staunton-piece" data-piece="${color}${type}"><g fill="${body}" stroke="${outline}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${drawing}</g></svg>`;
 }
