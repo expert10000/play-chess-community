@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import './style.css';
-import {searchCoach,classify,describeLine,formatScore} from './coach.js';
+import {searchCoach,classify,describeLine,formatScore,destinationQuality} from './coach.js';
 import {threats,patterns,linePatterns,pieceName} from './tactics.js';
 import {parseInfo,engineSide,engineCommands} from './engine-protocol.js';
 const $=id=>document.getElementById(id);
@@ -54,11 +54,6 @@ $('map-run').onclick=mapMoves;
 $('map-stop').onclick=()=>{clearMap();render();};
 $('show-threats').onchange=render;
 $('show-tactics').onchange=render;
-function destinationQuality(s){
- const entries=[...mapResults.values()].filter(x=>x.move.to===s);
- const rank={good:0,warning:1,bad:2,unknown:3};
- return entries.sort((a,b)=>rank[a.level]-rank[b.level])[0];
-}
 function overlays(board){
  const coach=$('mode').value==='coach', marks=new Map(), details=[];
  if(coach&&$('show-threats').checked){
@@ -91,7 +86,7 @@ async function propose(move){
   $('preview-open').disabled=evidence.positions.length<2;
   for(const p of linePatterns(fen,trial.pv)){const li=document.createElement('li');li.textContent='Ply '+p.ply+' ('+p.move+'): '+p.kind+' — '+p.text;$('line-tactics').append(li);}
   $('coach-result').dataset.level=result.level;
-  $('coach-result').textContent=result.label+' · '+move.san+' · Best: '+formatScore(best)+' / yours: '+formatScore(trial)+(result.loss===null?'':' · Loss: '+(result.loss/100).toFixed(2))+' · depth '+depth+'. '+evidence.notes.join(' ');
+  $('coach-result').textContent=result.label+' · '+move.san+' · Best: '+formatScore(best)+' / yours: '+formatScore(trial)+(result.loss===null?'':' · Loss: '+(result.loss/100).toFixed(2))+' · searched depth '+best.depth+'/'+trial.depth+'. '+evidence.notes.join(' ');
   $('coach-line').textContent='Sampled continuation: '+evidence.sans.join(' ');
   $('coach-play').disabled=false;render();
  }catch(e){if(controller.signal.aborted||coachAbort!==controller)return;proposal.level='';$('coach-result').dataset.level='';$('coach-result').textContent=e.message+' Choose another move or retry.';render();}
@@ -119,7 +114,7 @@ function render(){
  const {marks,tactical}=overlays(display);
  $('map-run').disabled=!!preview||!selected||!!mapAbort||game.isGameOver();$('map-stop').disabled=!mapAbort;
  for(const [ri,r] of ranks.entries())for(const [fi,f] of files.entries()){
- const s=f+r,p=display.get(s),el=document.createElement('button');const quality=preview?null:destinationQuality(s);el.className='square '+((fi+ri)%2?'dark':'light') +(!preview&&s===selected?' selected':'')+(targets.includes(s)?' target':'') +(!preview&&proposal?.move.to===s&&proposal.level?' coach-'+proposal.level:quality?' coach-'+quality.level:'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));if(quality)el.title=quality.label+' · '+quality.score;el.setAttribute('aria-disabled',String(!!preview));el.textContent=p?glyph[p.color][p.type]:'';
+ const s=f+r,p=display.get(s),el=document.createElement('button');const quality=preview?null:destinationQuality(mapResults.values(),s);el.className='square '+((fi+ri)%2?'dark':'light') +(!preview&&s===selected?' selected':'')+(targets.includes(s)?' target':'') +(!preview&&proposal?.move.to===s&&proposal.level?' coach-'+proposal.level:quality?' coach-'+quality.level:'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));if(quality)el.title=quality.label+' · '+quality.score;el.setAttribute('aria-disabled',String(!!preview));el.textContent=p?glyph[p.color][p.type]:'';
  if(p)el.classList.add(p.color==='w'?'white-piece':'black-piece');if(marks.has(s)){const marker=document.createElement('span');marker.className='threat-marker '+marks.get(s);marker.textContent=marks.get(s)==='unprotected'?'!':marks.get(s)==='attacked'?'×':'○';el.append(marker);}if(tactical.has(s)){const marker=document.createElement('span');marker.className='tactic-marker '+tactical.get(s);marker.textContent=tactical.get(s)==='source'?'T':'·';el.append(marker);}if(fi===0){let l=document.createElement('small');l.className='rank';l.textContent=r;el.append(l)}if(ri===7){let l=document.createElement('small');l.className='file';l.textContent=f;el.append(l)}el.onclick=()=>click(s);b.append(el)}
  $('status').textContent=preview?'Read-only continuation preview · '+(display.turn()==='w'?'White':'Black')+' to move':game.isCheckmate()?(puzzle?'Puzzle complete! ':'')+'Checkmate — '+(game.turn()==='w'?'Black':'White')+' wins.':game.isDraw()?'Draw.':(game.turn()==='w'?'White':'Black')+' to move'+(game.isCheck()?' · Check':'');
  $('fen').value=game.fen();$('moves').textContent=game.history().map((m,i)=>(i%2===0?Math.floor(i/2)+1+'. ':'')+m).join(' ')||'No moves yet.';
