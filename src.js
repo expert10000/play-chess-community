@@ -2,10 +2,12 @@ import { Chess } from 'chess.js';
 import './style.css';
 import {searchCoach,classify,describeLine,formatScore,destinationQuality} from './coach.js';
 import {threats,patterns,linePatterns,pieceName} from './tactics.js';
-import {parseInfo,engineSide,engineCommands} from './engine-protocol.js';
+import {parseInfo,engineSide,engineCommands,isCoach,canCoach,undoPlayerTurn,acceptsEngineMove} from './engine-protocol.js';
 const $=id=>document.getElementById(id);
 let game=new Chess(), selected=null, flipped=false, worker=null, epoch=0, puzzle=false, timeout=null;
-const engineTurn=()=>engineSide($('mode').value)===game.turn();
+const mode=()=>$('mode').value;
+const engineTurn=()=>engineSide(mode())===game.turn();
+const coaching=()=>canCoach(mode(),game);
 const analysisLines=new Map();
 let proposal=null, coachAbort=null, mapAbort=null, mapResults=new Map(), preview=null, previewIndex=0;
 const moveKey=m=>m.from+m.to+(m.promotion||'');
@@ -28,7 +30,7 @@ $('preview-back').onclick=()=>{if(preview&&previewIndex>0){previewIndex--;update
 $('preview-next').onclick=()=>{if(preview&&previewIndex<preview.positions.length-1){previewIndex++;updatePreview();render();}};
 $('preview-close').onclick=()=>{clearPreview();updatePreview();render();};
 async function mapMoves(){
- if(!selected||game.isGameOver()||preview||$('mode').value!=='coach')return;
+ if(!selected||preview||!coaching())return;
  const from=selected,fen=game.fen(),moves=game.moves({square:from,verbose:true});
  if(!moves.length){$('map-status').textContent='No legal destinations.';return;}
  cancel();const controller=new AbortController();mapAbort=controller;
@@ -55,7 +57,7 @@ $('map-stop').onclick=()=>{clearMap();render();};
 $('show-threats').onchange=render;
 $('show-tactics').onchange=render;
 function overlays(board){
- const coach=$('mode').value==='coach', marks=new Map(), details=[];
+ const coach=isCoach(mode()), marks=new Map(), details=[];
  if(coach&&$('show-threats').checked){
   for(const color of ['w','b'])for(const t of threats(board,color)){
    const attacked=t.attackers.length>0, undefended=!t.defenders.length;
@@ -73,6 +75,7 @@ function overlays(board){
 }
 function clearCoach(){clearMap();clearPreview();$('preview-open').disabled=true;$('line-tactics').replaceChildren();coachAbort?.abort();coachAbort=null;proposal=null;$('coach-result').dataset.level='';$('coach-result').textContent='Select a piece and propose a legal move.';$('coach-play').disabled=true;$('coach-retry').disabled=true;$('coach-line').textContent='';}
 async function propose(move){
+ if(!coaching()||preview)return;
  cancel();clearLines();$('score').textContent='—';$('pv').textContent='Coach analysis uses the moving player’s perspective.';
  const fen=game.fen(), depth=Math.min(16,Number($('depth').value)), uci=move.from+move.to+(move.promotion||'');
  const controller=new AbortController();coachAbort=controller;proposal={move,fen,level:'pending'};
@@ -92,9 +95,12 @@ async function propose(move){
  }catch(e){if(controller.signal.aborted||coachAbort!==controller)return;proposal.level='';$('coach-result').dataset.level='';$('coach-result').textContent=e.message+' Choose another move or retry.';render();}
  finally{if(coachAbort===controller)coachAbort=null;}
 }
-$('coach-play').onclick=()=>{if(preview||!proposal||game.fen()!==proposal.fen||$('coach-play').disabled)return;game.move({from:proposal.move.from,to:proposal.move.to,promotion:proposal.move.promotion});changed();};
+$('coach-play').onclick=()=>{if(preview||!coaching()||!proposal||game.fen()!==proposal.fen||$('coach-play').disabled)return;game.move({from:proposal.move.from,to:proposal.move.to,promotion:proposal.move.promotion});changed();};
 $('coach-retry').onclick=()=>{clearCoach();selected=null;render();};
-$('coach-launch').onclick=()=>{$('mode').value='coach';flipped=false;changed();location.hash='play';};
+function chooseMode(value){$('mode').value=value;flipped=engineSide(value)==='w';changed();location.hash='play';}
+$('coach-launch').onclick=()=>chooseMode('coach-white');
+$('coach-launch-black').onclick=()=>chooseMode('coach-black');
+$('coach-launch-analysis').onclick=()=>chooseMode('coach');
 
 function clearLines(){analysisLines.clear();$('lines').replaceChildren();}
 function renderLine(info,fen){
@@ -110,26 +116,35 @@ const glyph={w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'},b:{k:'♚',q:'�
 function render(){
  const b=$('board');b.replaceChildren();let files=[...'abcdefgh'],ranks=[8,7,6,5,4,3,2,1];if(flipped){files.reverse();ranks.reverse()}
  const display=preview?new Chess(preview.positions[previewIndex]):game;
- const targets=!preview&&selected?game.moves({square:selected,verbose:true}).map(m=>m.to):[];
+ const targets=!preview&&!engineTurn()&&selected?game.moves({square:selected,verbose:true}).map(m=>m.to):[];
  const {marks,tactical}=overlays(display);
- $('map-run').disabled=!!preview||!selected||!!mapAbort||game.isGameOver();$('map-stop').disabled=!mapAbort;
+ $('map-run').disabled=!!preview||!selected||!!mapAbort||!coaching();$('map-stop').disabled=!mapAbort;
  for(const [ri,r] of ranks.entries())for(const [fi,f] of files.entries()){
- const s=f+r,p=display.get(s),el=document.createElement('button');const quality=preview?null:destinationQuality(mapResults.values(),s);el.className='square '+((fi+ri)%2?'dark':'light') +(!preview&&s===selected?' selected':'')+(targets.includes(s)?' target':'') +(!preview&&proposal?.move.to===s&&proposal.level?' coach-'+proposal.level:quality?' coach-'+quality.level:'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));if(quality)el.title=quality.label+' · '+quality.score;el.setAttribute('aria-disabled',String(!!preview));el.textContent=p?glyph[p.color][p.type]:'';
+ const s=f+r,p=display.get(s),el=document.createElement('button');const quality=preview?null:destinationQuality(mapResults.values(),s);el.className='square '+((fi+ri)%2?'dark':'light') +(!preview&&s===selected?' selected':'')+(targets.includes(s)?' target':'') +(!preview&&proposal?.move.to===s&&proposal.level?' coach-'+proposal.level:quality?' coach-'+quality.level:'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));if(quality)el.title=quality.label+' · '+quality.score;el.setAttribute('aria-disabled',String(!!preview||engineTurn()||game.isGameOver()));el.textContent=p?glyph[p.color][p.type]:'';
  if(p)el.classList.add(p.color==='w'?'white-piece':'black-piece');if(marks.has(s)){const marker=document.createElement('span');marker.className='threat-marker '+marks.get(s);marker.textContent=marks.get(s)==='unprotected'?'!':marks.get(s)==='attacked'?'×':'○';el.append(marker);}if(tactical.has(s)){const marker=document.createElement('span');marker.className='tactic-marker '+tactical.get(s);marker.textContent=tactical.get(s)==='source'?'T':'·';el.append(marker);}if(fi===0){let l=document.createElement('small');l.className='rank';l.textContent=r;el.append(l)}if(ri===7){let l=document.createElement('small');l.className='file';l.textContent=f;el.append(l)}el.onclick=()=>click(s);b.append(el)}
  $('status').textContent=preview?'Read-only continuation preview · '+(display.turn()==='w'?'White':'Black')+' to move':game.isCheckmate()?(puzzle?'Puzzle complete! ':'')+'Checkmate — '+(game.turn()==='w'?'Black':'White')+' wins.':game.isDraw()?'Draw.':(game.turn()==='w'?'White':'Black')+' to move'+(game.isCheck()?' · Check':'');
+ if(!preview&&!game.isGameOver()&&engineTurn())$('status').textContent=(game.turn()==='w'?'White':'Black')+' · Stockfish '+(worker?'thinking…':'to move');
+ $('resume-engine').hidden=!(engineTurn()&&!game.isGameOver()&&!worker);
+ if(engineTurn()&&!game.isGameOver()&&!proposal)$('coach-result').textContent='Wait for Stockfish to play, then propose your next move.';
+ $('coach-turn').textContent=game.isGameOver()?'Game finished.':engineTurn()?'Stockfish is the '+(game.turn()==='w'?'White':'Black')+' player.':(engineSide(mode())?'Your turn — ':'')+(game.turn()==='w'?'White':'Black');
  $('fen').value=game.fen();$('moves').textContent=game.history().map((m,i)=>(i%2===0?Math.floor(i/2)+1+'. ':'')+m).join(' ')||'No moves yet.';
 }
 function cancel(){clearCoach();clearTimeout(timeout);timeout=null;epoch++;if(worker)worker.terminate();worker=null;$('engine-status').textContent='Engine idle.';}
-function changed(){$('coach-panel').hidden=$('mode').value!=='coach';cancel();clearLines();$('score').textContent='—';$('pv').textContent='Position changed.';selected=null;render();if(engineTurn()&&!game.isGameOver())start('move');}
-function click(s){if(preview||game.isGameOver()||engineTurn())return;const p=game.get(s);if(p?.color===game.turn()){clearCoach();selected=selected===s?null:s;render();return}if(!selected)return;const m=game.moves({square:selected,verbose:true}).filter(x=>x.to===s);if(!m.length)return;let promotion;if(m.length>1){promotion=prompt('Promote to q, r, b or n','q');if(!['q','r','b','n'].includes(promotion))return}try{if($('mode').value==='coach'){const move=m.find(x=>x.promotion===promotion)||m[0];propose(move);return;}game.move({from:selected,to:s,promotion});changed()}catch(e){$('status').textContent=e.message}}
+function changed(){
+ const coach=isCoach(mode());$('coach-panel').hidden=!coach;
+ if($('studio').dataset.coach!==String(coach))$('advanced-engine').open=!coach;
+ $('studio').dataset.coach=String(coach);
+ $('studio-title').textContent=coach?'Interactive Coach':'Engine laboratory';
+ cancel();clearLines();$('score').textContent='—';$('pv').textContent='Position changed.';selected=null;render();if(engineTurn()&&!game.isGameOver())start('move');}
+function click(s){if(preview||game.isGameOver()||engineTurn())return;const p=game.get(s);if(p?.color===game.turn()){clearCoach();selected=selected===s?null:s;render();if(selected&&coaching()&&$('auto-map').checked)mapMoves();return}if(!selected)return;const m=game.moves({square:selected,verbose:true}).filter(x=>x.to===s);if(!m.length)return;let promotion;if(m.length>1){promotion=prompt('Promote to q, r, b or n','q');if(!['q','r','b','n'].includes(promotion))return}try{if(coaching()){const move=m.find(x=>x.promotion===promotion)||m[0];propose(move);return;}game.move({from:selected,to:s,promotion});changed()}catch(e){$('status').textContent=e.message}}
 function start(kind){
- if(game.isGameOver())return;cancel();render();clearLines();$('score').textContent='—';$('pv').textContent='Searching…';
+ if(game.isGameOver()||(kind==='move'&&!engineTurn()))return;cancel();render();clearLines();$('score').textContent='—';$('pv').textContent='Searching…';
  const ticket=epoch,fen=game.fen(),turn=game.turn(),depth=$('depth').value;
  $('engine-status').textContent='Loading Stockfish…';
- const fail=msg=>{if(ticket!==epoch)return;cancel();$('engine-status').textContent=msg};
+ const fail=msg=>{if(ticket!==epoch)return;cancel();$('engine-status').textContent=msg;render()};
  try{
  worker=new Worker(new URL('./engine/stockfish-19-lite-single.js',document.baseURI));
- const send=s=>worker.postMessage(s);timeout=setTimeout(()=>fail('Engine initialization timed out. Check engine assets.'),30000);
+ render();const send=s=>worker.postMessage(s);timeout=setTimeout(()=>fail('Engine initialization timed out. Check engine assets.'),30000);
  worker.onerror=()=>fail('Stockfish failed to load. Check the browser console and engine files.');
  worker.onmessage=e=>{if(ticket!==epoch)return;for(const raw of String(e.data).split(/\r?\n/)){
  const line=raw.trim();
@@ -138,19 +153,24 @@ function start(kind){
  else if(line.startsWith('info ')){const info=parseInfo(line,turn);if(info)renderLine(info,fen)}
  else if(line.startsWith('bestmove ')){
  clearTimeout(timeout);const move=line.split(/\s+/)[1];$('engine-status').textContent='Best move: '+move;
- if(kind==='move'&&game.fen()===fen&&/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)){try{game.move({from:move.slice(0,2),to:move.slice(2,4),promotion:move[4]});selected=null;render();$('pv').textContent='Engine played '+move;$('score').textContent='—';clearLines()}catch{fail('Engine returned an invalid move.');return}}
- worker?.terminate();worker=null;return;
+ if(kind==='move'){
+  if(!acceptsEngineMove(game,mode(),fen,move)){fail('Engine returned an invalid or outdated move.');return;}
+  try{const played=game.move({from:move.slice(0,2),to:move.slice(2,4),promotion:move[4]});selected=null;clearCoach();$('engine-status').textContent='Stockfish played '+played.san;$('pv').textContent='Engine played '+played.san;$('score').textContent='—';clearLines()}catch{fail('Engine returned an invalid move.');return}
+ }
+ worker?.terminate();worker=null;render();return;
  }
  }};send('uci');
  }catch(e){fail(e.message)}
 }
+$('resume-engine').onclick=()=>start('move');
 $('analyze').onclick=()=>start(engineTurn()?'move':'analysis');$('stop').onclick=()=>{cancel();render()};
 $('reset').onclick=()=>{puzzle=false;game.reset();changed()};
-$('undo').onclick=()=>{game.undo();if(engineTurn())game.undo();changed()};
+$('undo').onclick=()=>{undoPlayerTurn(game,mode());changed()};
 $('flip').onclick=()=>{flipped=!flipped;render()};
 $('theme').onchange=e=>document.body.dataset.theme=e.target.value;
-$('mode').onchange=()=>{flipped=$('mode').value==='engine-black';changed()};
-$('depth').onchange=()=>{cancel();render();};
+$('mode').onchange=()=>{flipped=engineSide(mode())==='w';changed()};
+$('depth').onchange=()=>{changed();};
+$('auto-map').onchange=()=>{if(!$('auto-map').checked){clearMap();render();}else if(selected&&coaching()&&!preview&&!proposal)mapMoves();};
 $('loadfen').onclick=()=>{try{game=new Chess($('fen').value.trim());puzzle=false;changed()}catch(e){$('status').textContent='Invalid FEN: '+e.message}};
 $('loadpgn').onclick=()=>{try{const g=new Chess();g.loadPgn($('pgn').value);game=g;puzzle=false;changed()}catch(e){$('status').textContent='Invalid PGN: '+e.message}};
 $('exportpgn').onclick=()=>$('pgn').value=game.pgn();
