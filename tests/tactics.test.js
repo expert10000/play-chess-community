@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
 import {attacks,threats,patterns,discoveredAttacks,linePatterns} from '../tactics.js';
-import {describeLine,searchCoach} from '../coach.js';
+import {describeLine,searchCoach,destinationQuality} from '../coach.js';
 test('attacks stop at first blocker and include defended pieces',()=>{
  const g=new Chess('4k3/8/8/8/3p4/8/3R4/4K3 w - - 0 1');
  assert.ok(attacks(g,'d2').includes('d4'));assert.ok(!attacks(g,'d2').includes('d5'));
@@ -39,4 +39,9 @@ test('completed mate line may finish earlier than requested depth',async()=>{
  const w={postMessage(msg){if(msg==='uci')queueMicrotask(()=>w.onmessage({data:'uciok'}));if(msg==='isready')queueMicrotask(()=>w.onmessage({data:'readyok'}));if(msg.startsWith('go '))queueMicrotask(()=>w.onmessage({data:'info depth 1 score mate 1 pv f7g7\nbestmove f7g7'}));},terminate(){}};
  const result=await searchCoach('7k/5Q2/6K1/8/8/8/8/8 w - - 0 1',12,'f7g7',new AbortController().signal,()=>w);
  assert.equal(result.kind,'mate');assert.equal(result.value,1);
+});
+
+test('quality map aggregates best known promotion, never colors another square',()=>{
+ const result=[{move:{to:'a8',promotion:'q'},level:'bad'},{move:{to:'a8',promotion:'n'},level:'good'},{move:{to:'a8',promotion:'r'},level:'unknown'}];
+ assert.equal(destinationQuality(result,'a8').move.promotion,'n');assert.equal(destinationQuality(result,'b8'),undefined);
 });
