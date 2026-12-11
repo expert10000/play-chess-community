@@ -24,7 +24,7 @@ function showReview(){
 }
 function reviewData(move,data){
  const {best,trial,result,evidence}=data;
- return {level:result.level,title:move.san+' · '+result.label,body:'Best '+formatScore(best)+' / your move '+formatScore(trial)+(result.loss===null?'':' · Loss '+(result.loss/100).toFixed(2))+'. '+evidence.notes.join(' ')+' Line: '+evidence.sans.join(' ')};
+ return {from:move.from,to:move.to,level:result.level,title:move.san+' · '+result.label,body:'Best '+formatScore(best)+' / your move '+formatScore(trial)+(result.loss===null?'':' · Loss '+(result.loss/100).toFixed(2))+'. '+evidence.notes.join(' ')+' Line: '+evidence.sans.join(' ')};
 }
 async function quickPlay(move){
  if(!coaching()||preview||reviewAbort)return;
@@ -33,7 +33,7 @@ async function quickPlay(move){
  const played=game.move({from:move.from,to:move.to,promotion:move.promotion});
  const after=game.fen(), currentMode=mode(),controller=new AbortController();
  reviewAbort=controller;lastEngineMove=null;selected=null;clearLines();
- lastReview={level:'pending',title:played.san+' · Analyzing',body:'Your move is already played. Stockfish is evaluating the original position.'};
+ lastReview={from:played.from,to:played.to,level:'pending',title:played.san+' · Analyzing',body:'Your move is already played. Stockfish is evaluating the original position.'};
  $('score').textContent='—';$('pv').textContent='Reviewing your last move.';render();
  try{
   const data=await evaluateCandidate(before,depth,uci,controller.signal);
@@ -41,7 +41,7 @@ async function quickPlay(move){
   lastReview=reviewData(played,data);
  }catch(e){
   if(controller.signal.aborted||reviewAbort!==controller)return;
-  lastReview={level:'unknown',title:played.san+' · Analysis unavailable',body:e.message+' The move remains played.'};
+  lastReview={from:played.from,to:played.to,level:'unknown',title:played.san+' · Analysis unavailable',body:e.message+' The move remains played.'};
  }finally{
   if(reviewAbort===controller){
    reviewAbort=null;render();
@@ -173,7 +173,7 @@ function render(){
  const {marks,tactical}=overlays(display);
  $('map-run').disabled=!!preview||!selected||!!mapAbort||!!reviewAbort||!coaching();$('map-stop').disabled=!mapAbort;
  for(const [ri,r] of ranks.entries())for(const [fi,f] of files.entries()){
- const s=f+r,p=display.get(s),el=document.createElement('button');const quality=preview?null:destinationQuality(mapResults.values(),s);el.className='square '+((fi+ri)%2?'dark':'light') +(!preview&&s===selected?' selected':'')+(targets.includes(s)?' target':'') +(!preview&&proposal?.move.to===s&&proposal.level?' coach-'+proposal.level:quality?' coach-'+quality.level:'')+(!preview&&hintMove?.to===s?' hint-target':'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));if(quality)el.title=quality.label+' · '+quality.score;el.setAttribute('aria-disabled',String(!!preview||!!reviewAbort||engineTurn()||game.isGameOver()));el.textContent=p?glyph[p.color][p.type]:'';
+ const s=f+r,p=display.get(s),el=document.createElement('button');const quality=preview?null:destinationQuality(mapResults.values(),s);el.className='square '+((fi+ri)%2?'dark':'light') +(!preview&&s===selected?' selected':'')+(targets.includes(s)?' target':'') +(!preview&&proposal?.move.to===s&&proposal.level?' coach-'+proposal.level:quality?' coach-'+quality.level:!preview&&!selected&&lastReview?.to===s?' review-'+lastReview.level:'')+(!preview&&hintMove?.to===s?' hint-target':'');el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+p.type:'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));if(quality)el.title=quality.label+' · '+quality.score;el.setAttribute('aria-disabled',String(!!preview||!!reviewAbort||engineTurn()||game.isGameOver()));el.textContent=p?glyph[p.color][p.type]:'';
  if(p)el.classList.add(p.color==='w'?'white-piece':'black-piece');if(marks.has(s)){const marker=document.createElement('span');marker.className='threat-marker '+marks.get(s);marker.textContent=marks.get(s)==='unprotected'?'!':marks.get(s)==='attacked'?'×':'○';el.append(marker);}if(tactical.has(s)){const marker=document.createElement('span');marker.className='tactic-marker '+tactical.get(s);marker.textContent=tactical.get(s)==='source'?'T':'·';el.append(marker);}if(fi===0){let l=document.createElement('small');l.className='rank';l.textContent=r;el.append(l)}if(ri===7){let l=document.createElement('small');l.className='file';l.textContent=f;el.append(l)}el.onclick=()=>click(s);b.append(el)}
  $('status').textContent=preview?'Read-only continuation preview · '+(display.turn()==='w'?'White':'Black')+' to move':game.isCheckmate()?(puzzle?'Puzzle complete! ':'')+'Checkmate — '+(game.turn()==='w'?'Black':'White')+' wins.':game.isDraw()?'Draw.':(game.turn()==='w'?'White':'Black')+' to move'+(game.isCheck()?' · Check':'');
  if(!preview&&!reviewAbort&&!game.isGameOver()&&engineTurn())$('status').textContent=(game.turn()==='w'?'White':'Black')+' · Stockfish '+(worker?'thinking…':'to move');
