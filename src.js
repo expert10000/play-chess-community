@@ -2,7 +2,7 @@ import {createStockfishWorker,workerError} from './engine-worker.js';
 import { Chess } from 'chess.js';
 import './style.css';
 import {stauntonSvg} from './pieces.js';
-import {searchCoach,classify,describeLine,formatScore,destinationQuality,evaluateCandidate,coachGuidance,hintStage,resolveHint,proposalAction,createProposal,canConfirmProposal} from './coach.js';
+import {searchCoach,classify,describeLine,formatScore,destinationQuality,evaluateCandidate,coachGuidance,hintStage,resolveHint,createProposal,canConfirmProposal} from './coach.js';
 import {threats,patterns,linePatterns,pieceName} from './tactics.js';
 import {parseInfo,engineSide,engineCommands,isCoach,canCoach,undoPlayerTurn,acceptsEngineMove} from './engine-protocol.js';
 const $=id=>document.getElementById(id);
@@ -229,7 +229,7 @@ function render(){
   }
   const [piece,rank,file,threat,tactic]=el.children;
   const level=!preview&&proposal?.move.to===s&&proposal.level?'coach-'+proposal.level:quality?'coach-'+quality.level:!preview&&!selected&&lastReview?.to===s?'review-'+lastReview.level:'';
-  el.className=['square',(fi+ri)%2?'dark':'light',!preview&&!provisional&&s===selected?'selected':'',provisional&&proposal.move.from===s?'proposed-source':'',provisional&&proposal.move.to===s?'proposed-target':'',targets.includes(s)?'target':'',level,!preview&&hintStage(hintStep).destination&&hintMove?.to===s?'hint-target':'',!preview&&hintStage(hintStep).source&&hintMove?.from===s?'hint-source':'',p?(p.color==='w'?'white-piece':'black-piece'):'',!preview&&!provisional&&last&&(last.from===s||last.to===s)?'last-move':'',p?.type==='k'&&p.color===display.turn()&&inCheck?'king-check':''].filter(Boolean).join(' ');
+  el.className=['square',(fi+ri)%2?'dark':'light',!preview&&!provisional&&s===selected?'selected':'',provisional&&proposal.move.from===s?'proposed-source':'',provisional&&proposal.move.to===s?'proposed-target':'',targets.includes(s)?'target':'',level,!preview&&hintStage(hintStep).destination&&hintMove?.to===s?'hint-target':'',!preview&&hintStage(hintStep).source&&hintMove?.from===s?'hint-source':'',p?(p.color==='w'?'white-piece':'black-piece'):'',!preview&&!provisional&&last&&(last.from===s||last.to===s)?'last-move':'',!provisional&&p?.type==='k'&&p.color===display.turn()&&inCheck?'king-check':''].filter(Boolean).join(' ');
   el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+pieceName(p.type):'')+(quality?' '+quality.label:'')+(marks.has(s)?' '+marks.get(s):''));
   el.title=quality?quality.label+' · '+quality.score:'';
   el.setAttribute('aria-disabled',String(!!preview||provisional||!!reviewAbort||engineTurn()||game.isGameOver()));
@@ -255,7 +255,7 @@ function render(){
  $('pause-engine').hidden=!(engineTurn()&&!game.isGameOver()&&worker);
  $('last-engine-move').textContent=lastEngineMove?.fen===game.fen()&&lastEngineMove.mode===mode()?'Stockfish’s last move: '+lastEngineMove.san:'';
  if(engineTurn()&&!reviewAbort&&!game.isGameOver()&&!proposal)$('coach-result').textContent='Wait for Stockfish to play, then propose your next move.';
- $('coach-turn').textContent=game.isGameOver()?'Game finished.':engineTurn()?'Stockfish is the '+(game.turn()==='w'?'White':'Black')+' player.':(engineSide(mode())?'Your turn — ':'')+(game.turn()==='w'?'White':'Black');
+ $('coach-turn').textContent=provisional?'Your proposed move · confirmation required':game.isGameOver()?'Game finished.':engineTurn()?'Stockfish is the '+(game.turn()==='w'?'White':'Black')+' player.':(engineSide(mode())?'Your turn — ':'')+(game.turn()==='w'?'White':'Black');
  if(reviewAbort)$('status').textContent='Move played · Analyzing your decision…';
  $('coach-hint').textContent=provisional?(proposal.level==='pending'?'Assessing your proposed move. Nothing has been played.':proposal.evidence?'Review the result, then Confirm move or Cancel proposal.':'Analysis unavailable. Cancel and try again.'):hintStep===1?'Hint 1/3 · The blue piece is recommended. Press Show move.':hintStep===2?'Hint 2/3 · Press Make move or select the blue square.':coachGuidance({preview:!!preview,finished:game.isGameOver(),reviewing:!!reviewAbort,opponent:engineTurn(),thinking:!!worker,proposing:!!coachAbort&&proposal?.level==='pending',ready:!!proposal?.evidence,selected:!!selected,quick:quick()});
  $('assist-toolbar').hidden=!isCoach(mode());
@@ -328,7 +328,7 @@ $('flip').onclick=()=>{flipped=!flipped;render()};
 $('theme').onchange=e=>document.body.dataset.theme=e.target.value;
 $('mode').onchange=()=>{flipped=engineSide(mode())==='w';changed()};
 $('depth').onchange=()=>{changed();};
-$('auto-map').onchange=()=>{if(reviewAbort)return;if(!$('auto-map').checked){clearMap();render();}else if(selected&&coaching()&&!preview&&!proposal)mapMoves();};
+$('auto-map').onchange=()=>{if(reviewAbort||proposal)return;if(!$('auto-map').checked){clearMap();render();}else if(selected&&coaching()&&!preview&&!proposal)mapMoves();};
 $('loadfen').onclick=()=>{try{game=new Chess($('fen').value.trim());puzzle=false;changed()}catch(e){$('status').textContent='Invalid FEN: '+e.message}};
 $('loadpgn').onclick=()=>{try{const g=new Chess();g.loadPgn($('pgn').value);game=g;puzzle=false;changed()}catch(e){$('status').textContent='Invalid PGN: '+e.message}};
 $('exportpgn').onclick=()=>$('pgn').value=game.pgn();
