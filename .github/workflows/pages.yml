@@ -30,6 +30,7 @@ jobs:
           key: pages-assets-${{ github.sha }}
           restore-keys: pages-assets-
       - run: node scripts/retain-pages-assets.mjs
+      - run: node scripts/verify-live-pages.mjs stamp "$GITHUB_SHA"
       - uses: actions/cache/save@v4
         if: success()
         with:
@@ -48,3 +49,9 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/deploy-pages@v4
         id: deployment
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify live Pages revision and bundles
+        run: node scripts/verify-live-pages.mjs check "$GITHUB_SHA"
