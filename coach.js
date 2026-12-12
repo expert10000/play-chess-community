@@ -135,6 +135,15 @@ export function createProposal(game,move){
  simulated.move({from:legal.from,to:legal.to,promotion:legal.promotion});
  return {move:legal,fen,after:simulated.fen(),level:'pending'};
 }
+/** Validate the best alternative against the unchanged live position. */
+export function bestAlternative(game,proposal){
+ const u=proposal?.bestUci;
+ if(!u||!proposal.evidence||!canConfirmProposal(game,proposal))return null;
+ const best=resolveHint(game,uci(u),proposal.fen);
+ if(!best)return null;
+ const m=proposal.move;
+ return best.from===m.from&&best.to===m.to&&(best.promotion||'')===(m.promotion||'')?null:best;
+}
 export function canConfirmProposal(game,proposal){
  return !!proposal?.evidence&&!!resolveHint(game,proposal.move,proposal.fen);
 }
