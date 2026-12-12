@@ -117,3 +117,8 @@ summary{cursor:pointer;font-size:.85rem;font-weight:750;line-height:1.4}summary 
 .assessment-line:last-child{margin-bottom:0}
 #board-advisor-detail{line-height:1.5}
 .assist-actions button,#board-advisor .controls button{min-height:48px}
+
+/* Advisor: a legal immediate capture from the sampled PV, separate from move quality. */
+.square.capture-risk::after{content:'';position:absolute;inset:5px;border:3px solid #b91c1c;border-radius:50%;box-shadow:0 0 0 1px #fff9;pointer-events:none;z-index:3}
+#capture-warning{display:block;color:#991b1b;background:#fff7f5;border:1px solid #e6a39d;border-radius:8px;padding:8px 10px;font-size:.81rem;line-height:1.45;font-weight:450}
+#capture-warning small{display:block;margin-top:3px;color:#75433e;font-size:.72rem}

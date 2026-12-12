@@ -65,3 +65,22 @@ test('explanation does not invent a reply or convert mate to cp',()=>{
  assert.match(explanation.text,/No opponent reply available/);
  assert.doesNotMatch(explanation.text,/Estimated loss:/);
 });
+
+test('reply capture records exact attacker and victim without committing either move',()=>{
+ const fen='4k3/8/8/8/3r4/8/3Q4/4K3 w - - 0 1';
+ const g=new Chess(fen);
+ const result=describeLine(fen,['d2d3','d4d3']);
+ assert.deepEqual(result.replyCapture,{from:'d4',to:'d3',capturedSquare:'d3',piece:'q',pieceName:'queen',san:'Rxd3'});
+ assert.equal(g.fen(),fen);
+ assert.equal(g.history().length,0);
+});
+test('capture overlay ignores quiet or illegal replies, even if a later ply captures',()=>{
+ const fen=new Chess().fen();
+ assert.equal(describeLine(fen,['e2e4','e7e5','d2d4','e5d4']).replyCapture,null);
+ assert.equal(describeLine(fen,['e2e4','a1a8']).replyCapture,null);
+});
+test('opponent en passant points to the actual captured pawn square',()=>{
+ const fen='4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1';
+ const capture=describeLine(fen,['e2e4','d4e3']).replyCapture;
+ assert.deepEqual(capture,{from:'d4',to:'e3',capturedSquare:'e4',piece:'p',pieceName:'pawn',san:'dxe3'});
+});
