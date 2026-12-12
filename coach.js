@@ -40,6 +40,23 @@ export function describeLine(fen,pv) {
   if(!notes.length)notes.push('No net material change detected in the sampled continuation; use the engine score to assess positional effects.');
   return {sans,positions,notes};
 }
+// Explain only engine evidence replayed legally from the original position.
+export function explainAssessment(fen,{best,trial,result,evidence}){
+ const optimal=describeLine(fen,best.pv), candidate=evidence??describeLine(fen,trial.pv);
+ const bestSan=optimal.sans[0]??'unavailable', reply=candidate.sans[1];
+ const reason=result.loss===null
+   ? result.label+'. Mate scores and uncertain comparisons are not converted to material.'
+   : 'Estimated loss: '+result.loss+' cp. '+(result.level==='good'?'Close to the best engine move.':result.level==='warning'?'The engine prefers an alternative.':'The engine sees a substantially stronger alternative.');
+ const lines=[
+  'Best: '+bestSan+' ('+formatScore(best)+') · Your move: '+(candidate.sans[0]??'unavailable')+' ('+formatScore(trial)+').',
+  reason,
+  reply?'Likely reply in the sampled line: '+reply+'.':'No opponent reply available in the sampled line.',
+  ...candidate.notes,
+  'Search depth: '+best.depth+'/'+trial.depth+' · scores from the moving side’s perspective.',
+  'Sampled line: '+(candidate.sans.join(' ')||'unavailable')+'.'
+ ];
+ return {bestSan,reply,lines,text:lines.join(' ')};
+}
 export function formatScore(s){return s.kind==='mate'?(s.value>0?'Mate in '+s.value:s.value<0?'Mated in '+(-s.value):'Mate'):(s.value/100).toFixed(2);}
 export function searchCoach(fen,depth,move,signal,makeWorker=createStockfishWorker){
   return new Promise((resolve,reject)=>{

@@ -46,6 +46,7 @@ try{
  assert.equal(await page.locator('#hint-run').textContent(),'Make move');
  assert.equal(await page.locator('.hint-target').count(),1);
  assert.match(await page.locator('#hint-arrow-path').getAttribute('d'),/^M /);
+ assert.equal(await page.locator('#hint-arrow-path').getAttribute('stroke'),'#15803d');
  await page.screenshot({path:'artifacts/studio/hint-arrow.png',fullPage:false});
  await page.locator('#flip').click();
  assert.equal(await page.locator('#board .square').first().getAttribute('data-square'),'h1');
@@ -86,6 +87,9 @@ try{
  assert.equal(await advise.locator('#moves').textContent(),originalHistory);
  await advise.waitForFunction(()=>!document.querySelector('#board-commit').disabled,{},{timeout:120000});
  assert.match(await advise.locator('#board-advisor').getAttribute('data-level'),/^(good|warning|bad)$/);
+ assert.match(await advise.locator('#proposal-arrow-path').getAttribute('d'),/^M /);
+ assert.match(await advise.locator('#board-advisor-detail').textContent(),/Search depth:/);
+ assert.match(await advise.locator('#board-advisor-detail').textContent(),/Likely reply|No opponent reply/);
  assert.equal(await advise.locator('#fen').inputValue(),original);
  await advise.screenshot({path:'artifacts/studio/advise-confirm.png',fullPage:false});
  await advise.locator('#board-commit').click();
@@ -100,6 +104,7 @@ try{
  await advise.locator('[data-square="d3"]').click();
  await advise.waitForFunction(()=>!document.querySelector('#board-commit').disabled,{},{timeout:120000});
  assert.equal(await advise.locator('#board-advisor').getAttribute('data-level'),'bad');
+ assert.equal(await advise.locator('#proposal-arrow-path').getAttribute('stroke'),'#b91c1c');
  assert.match(await advise.locator('#board-commit').textContent(),/play anyway/i);
  assert.equal(await advise.locator('#fen').inputValue(),dangerFen);
  await advise.screenshot({path:'artifacts/studio/advise-red.png',fullPage:false});
@@ -109,6 +114,7 @@ try{
  assert.equal(await advise.locator('[data-square="d3"] svg').count(),0);
  assert.equal(await advise.locator('#fen').inputValue(),dangerFen);
  assert.equal(await advise.locator('#moves').textContent(),'No moves yet.');
+ assert.equal(await advise.locator('#proposal-arrow-path').getAttribute('d'),null);
  assert.deepEqual(adviceErrors,[]);
  await advise.close();
  console.log('PASS: Advise previews moves, requires confirmation, and cancels bad move without mutating FEN/history');

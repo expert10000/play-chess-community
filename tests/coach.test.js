@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import {parseCoachInfo,classify,describeLine,searchCoach} from '../coach.js';
+import {parseCoachInfo,classify,describeLine,searchCoach,explainAssessment} from '../coach.js';
 const cp=value=>({kind:'cp',value});
 const mate=value=>({kind:'mate',value});
 test('moving-side score and bound rejection',()=>{
@@ -44,4 +44,24 @@ test('cancellation terminates worker',async()=>{
  const abort=new AbortController();let terminated=false;
  const pending=searchCoach(new Chess().fen(),12,null,abort.signal,()=>({postMessage(){},terminate(){terminated=true}}));
  abort.abort();await assert.rejects(pending,/Cancelled/);assert.equal(terminated,true);
+});
+
+test('explanation names legal alternative, reply, evaluation and depth',()=>{
+ const fen='4k3/8/8/8/3r4/8/3Q4/4K3 w - - 0 1';
+ const best={...cp(80),depth:12,pv:['d2d4']};
+ const trial={...cp(-110),depth:12,pv:['d2d3','d4d3']};
+ const result=classify(best,trial);
+ const explanation=explainAssessment(fen,{best,trial,result});
+ assert.equal(explanation.bestSan,'Qxd4');
+ assert.equal(explanation.reply,'Rxd3');
+ assert.match(explanation.text,/190 cp/);
+ assert.match(explanation.text,/queen/);
+ assert.match(explanation.text,/12\/12/);
+});
+test('explanation does not invent a reply or convert mate to cp',()=>{
+ const fen=new Chess().fen(),best={...mate(3),depth:12,pv:['e2e4']},trial={...cp(20),depth:12,pv:['d2d4','a1a8']};
+ const explanation=explainAssessment(fen,{best,trial,result:classify(best,trial)});
+ assert.equal(explanation.reply,undefined);
+ assert.match(explanation.text,/No opponent reply available/);
+ assert.doesNotMatch(explanation.text,/Estimated loss:/);
 });

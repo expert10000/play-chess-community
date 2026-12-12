@@ -102,3 +102,18 @@ summary{cursor:pointer;font-size:.85rem;font-weight:750;line-height:1.4}summary 
 #board-advisor-detail{font-size:.82rem;font-weight:450;line-height:1.45}
 #board-advisor .controls button{flex:1}
 #board-advisor[data-level=warning] #board-commit{background:#fff1c8;color:#714c00;border:1px solid #b57900}
+
+/* P02 — shared semantic cues: blue clue, green recommendation, assessed proposal. */
+.board[data-hint-step="2"] .square.hint-source{box-shadow:inset 0 0 0 4px #15803d;background:#b9dfbd}
+.board[data-hint-step="2"] .square.hint-target{box-shadow:inset 0 0 0 4px #15803d;background:#b9dfbd}
+.board[data-hint-step="2"] .square.hint-target:after{background:#15803d}
+.board[data-proposal-level=good] .square.proposed-target::before{content:'✓';color:#14532d}
+.board[data-proposal-level=warning] .square.proposed-target::before{content:'!';color:#78350f}
+.board[data-proposal-level=bad] .square.proposed-target::before{content:'×';color:#991b1b}
+.board[data-proposal-level=good]{border-color:#15803d}
+.board[data-proposal-level=warning]{border-color:#a16207}
+.board[data-proposal-level=bad]{border-color:#b91c1c}
+.assessment-line{display:block;margin:0 0 5px}
+.assessment-line:last-child{margin-bottom:0}
+#board-advisor-detail{line-height:1.5}
+.assist-actions button,#board-advisor .controls button{min-height:48px}
