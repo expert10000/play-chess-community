@@ -24,21 +24,25 @@ const names={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'};
 const uci=m=>({from:m.slice(0,2),to:m.slice(2,4),promotion:m[4]});
 export function describeLine(fen,pv) {
   const g=new Chess(fen), mover=g.turn(), sans=[], positions=[g.fen()];
-  let balance=0, reply=null;
+  let balance=0, reply=null, replyCapture=null;
   for(const [i,m] of pv.slice(0,8).entries()){
     let move;try{move=g.move(uci(m))}catch{break}
     sans.push(move.san);positions.push(g.fen());
     const sign=move.color===mover?1:-1;
     if(move.captured)balance+=sign*values[move.captured];
     if(move.promotion)balance+=sign*(values[move.promotion]-1);
-    if(i===1&&move.captured)reply='Opponent can capture your '+names[move.captured]+' with '+move.san+'.';
+    if(i===1&&move.captured){
+      const capturedSquare=move.flags.includes('e')?move.to[0]+move.from[1]:move.to;
+      replyCapture={from:move.from,to:move.to,capturedSquare,piece:move.captured,pieceName:names[move.captured],san:move.san};
+      reply='Opponent can capture your '+names[move.captured]+' with '+move.san+'.';
+    }
   }
   const notes=[];
   if(reply)notes.push(reply);
   if(balance<0)notes.push('Net material loss of about '+(-balance)+' pawn units in this sampled continuation; compensation may exist.');
   if(balance>0)notes.push('Net material gain of about '+balance+' pawn units in this sampled continuation.');
   if(!notes.length)notes.push('No net material change detected in the sampled continuation; use the engine score to assess positional effects.');
-  return {sans,positions,notes};
+  return {sans,positions,notes,replyCapture};
 }
 // Explain only engine evidence replayed legally from the original position.
 export function explainAssessment(fen,{best,trial,result,evidence}){

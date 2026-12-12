@@ -201,6 +201,7 @@ function drawHintArrow(){
  arrow.setAttribute('stroke',color);
  $('proposal-arrow-tip').setAttribute('fill',color);
  drawArrow(arrow,!preview&&proposal?proposal.move:null);
+ drawArrow($('capture-arrow-path'),!preview?proposal?.evidence?.replyCapture:null);
 }
 function updatePlayers(display){
  const top=flipped?'w':'b',bottom=flipped?'b':'w',computer=engineSide(mode());
@@ -237,9 +238,10 @@ function render(){
    el.append(piece,rank,file,threat,tactic);el.onclick=()=>click(s);squares.set(s,el);
   }
   const [piece,rank,file,threat,tactic]=el.children;
+  const capture=!preview?proposal?.evidence?.replyCapture:null;
   const level=!preview&&proposal?.move.to===s&&proposal.level?'coach-'+proposal.level:quality?'coach-'+quality.level:!preview&&!selected&&lastReview?.to===s?'review-'+lastReview.level:'';
-  el.className=['square',(fi+ri)%2?'dark':'light',!preview&&!provisional&&s===selected?'selected':'',provisional&&proposal.move.from===s?'proposed-source':'',provisional&&proposal.move.to===s?'proposed-target':'',targets.includes(s)?'target':'',level,!preview&&hintStage(hintStep).destination&&hintMove?.to===s?'hint-target':'',!preview&&hintStage(hintStep).source&&hintMove?.from===s?'hint-source':'',p?(p.color==='w'?'white-piece':'black-piece'):'',!preview&&!provisional&&last&&(last.from===s||last.to===s)?'last-move':'',!provisional&&p?.type==='k'&&p.color===display.turn()&&inCheck?'king-check':''].filter(Boolean).join(' ');
-  el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+pieceName(p.type):'')+(quality?' '+quality.label:'')+(!preview&&proposal?.move.to===s?' proposed '+(proposal.review?.title??'analysis pending'):'')+(marks.has(s)?' '+marks.get(s):''));
+  el.className=['square',(fi+ri)%2?'dark':'light',!preview&&!provisional&&s===selected?'selected':'',provisional&&proposal.move.from===s?'proposed-source':'',provisional&&proposal.move.to===s?'proposed-target':'',capture?.capturedSquare===s?'capture-risk':'',targets.includes(s)?'target':'',level,!preview&&hintStage(hintStep).destination&&hintMove?.to===s?'hint-target':'',!preview&&hintStage(hintStep).source&&hintMove?.from===s?'hint-source':'',p?(p.color==='w'?'white-piece':'black-piece'):'',!preview&&!provisional&&last&&(last.from===s||last.to===s)?'last-move':'',!provisional&&p?.type==='k'&&p.color===display.turn()&&inCheck?'king-check':''].filter(Boolean).join(' ');
+  el.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'white ':'black ')+pieceName(p.type):'')+(quality?' '+quality.label:'')+(!preview&&proposal?.move.to===s?' proposed '+(proposal.review?.title??'analysis pending'):'')+(capture?.capturedSquare===s?' at risk of capture in the sampled reply':'')+(marks.has(s)?' '+marks.get(s):''));
   el.title=quality?quality.label+' · '+quality.score:'';
   el.setAttribute('aria-disabled',String(!!preview||provisional||!!reviewAbort||engineTurn()||game.isGameOver()));
   const pieceKey=p?p.color+p.type:'';
@@ -287,6 +289,9 @@ function render(){
  for(const line of proposal?.review?.details??['Your position and move history are unchanged until confirmation.']){
   const item=document.createElement('span');item.className='assessment-line';item.textContent=line;$('board-advisor-detail').append(item);
  }
+ const replyCapture=!preview?proposal?.evidence?.replyCapture:null;
+ $('capture-warning').hidden=!replyCapture;
+ $('capture-warning-text').textContent=replyCapture?' '+replyCapture.san+' can capture your '+replyCapture.pieceName+' on '+replyCapture.capturedSquare+'.':'';
  $('board').dataset.hintStep=String(hintStep);
  $('board').dataset.proposalLevel=proposal?.level||'';
  $('board-commit').textContent=proposal?.level==='bad'?'Confirm · play anyway':'Confirm move';

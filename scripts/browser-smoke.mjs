@@ -105,6 +105,10 @@ try{
  await advise.waitForFunction(()=>!document.querySelector('#board-commit').disabled,{},{timeout:120000});
  assert.equal(await advise.locator('#board-advisor').getAttribute('data-level'),'bad');
  assert.equal(await advise.locator('#proposal-arrow-path').getAttribute('stroke'),'#b91c1c');
+ assert.match(await advise.locator('#capture-arrow-path').getAttribute('d'),/^M /);
+ assert.equal(await advise.locator('.capture-risk').getAttribute('data-square'),'d3');
+ assert.match(await advise.locator('#capture-warning').textContent(),/Rxd3 can capture your queen on d3/);
+ assert.equal(await advise.locator('#capture-warning').isVisible(),true);
  assert.match(await advise.locator('#board-commit').textContent(),/play anyway/i);
  assert.equal(await advise.locator('#fen').inputValue(),dangerFen);
  await advise.screenshot({path:'artifacts/studio/advise-red.png',fullPage:false});
@@ -115,6 +119,9 @@ try{
  assert.equal(await advise.locator('#fen').inputValue(),dangerFen);
  assert.equal(await advise.locator('#moves').textContent(),'No moves yet.');
  assert.equal(await advise.locator('#proposal-arrow-path').getAttribute('d'),null);
+ assert.equal(await advise.locator('#capture-arrow-path').getAttribute('d'),null);
+ assert.equal(await advise.locator('.capture-risk').count(),0);
+ assert.equal(await advise.locator('#capture-warning').isVisible(),false);
  assert.deepEqual(adviceErrors,[]);
  await advise.close();
  console.log('PASS: Advise previews moves, requires confirmation, and cancels bad move without mutating FEN/history');
