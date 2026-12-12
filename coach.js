@@ -105,3 +105,15 @@ export function resolveHint(game,hint,fen){
  return game.moves({verbose:true}).find(m=>m.from===hint.from&&m.to===hint.to&&(m.promotion||'')===(hint.promotion||''))||null;
 }
 export function proposalAction(level){return level==='bad'?'Play anyway':level==='warning'?'Play despite warning':'Make move';}
+
+/** A proposed move is rendered from a disposable position, never the live game. */
+export function createProposal(game,move){
+ const fen=game.fen(), legal=resolveHint(game,move,fen);
+ if(!legal)return null;
+ const simulated=new Chess(fen);
+ simulated.move({from:legal.from,to:legal.to,promotion:legal.promotion});
+ return {move:legal,fen,after:simulated.fen(),level:'pending'};
+}
+export function canConfirmProposal(game,proposal){
+ return !!proposal?.evidence&&!!resolveHint(game,proposal.move,proposal.fen);
+}
