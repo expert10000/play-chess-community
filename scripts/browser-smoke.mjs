@@ -135,6 +135,10 @@ try{
  assert.ok(await advise.locator('#board-commit').isVisible());
  assert.ok(await advise.locator('#capture-warning').isVisible());
  await advise.screenshot({path:'artifacts/studio/advise-compact-mobile.png',fullPage:false});
+ assert.ok(await advise.locator('#board-commit').evaluate(el=>el.getBoundingClientRect().height>=44));
+ assert.ok(await advise.locator('#board-retry').evaluate(el=>el.getBoundingClientRect().height>=44));
+ await advise.locator('#assist-toolbar').screenshot({path:'artifacts/studio/advise-mobile-panel.png'});
+ await advise.locator('#board').screenshot({path:'artifacts/studio/advise-mobile-board.png'});
  await advise.setViewportSize({width:1440,height:1000});
  assert.equal(await advise.locator('#proposal-arrow-path').getAttribute('stroke'),'#b91c1c');
  assert.match(await advise.locator('#capture-arrow-path').getAttribute('d'),/^M /);
@@ -145,6 +149,9 @@ try{
  const bestText=await advise.locator('#best-move-value').textContent();
  assert.notEqual(bestText.split(' · ')[0],'Qd3');
  assert.match(await advise.locator('#best-arrow-path').getAttribute('d'),/^M /);
+ assert.equal(await advise.locator('#best-arrow-path').getAttribute('stroke'),'#0e7490');
+ assert.equal(await advise.locator('#best-arrow-path').getAttribute('stroke-width'),'.09');
+ assert.equal(await advise.locator('#proposal-arrow-path').getAttribute('stroke-width'),'.085');
  await advise.locator('#best-toggle').click();
  assert.equal(await advise.locator('#best-arrow-path').getAttribute('d'),null);
  await advise.locator('#best-toggle').click();
@@ -153,6 +160,7 @@ try{
  assert.match(await advise.locator('#board-commit').textContent(),/play anyway/i);
  assert.equal(await advise.locator('#fen').inputValue(),dangerFen);
  await advise.screenshot({path:'artifacts/studio/advise-red.png',fullPage:false});
+ await advise.locator('#assist-toolbar').screenshot({path:'artifacts/studio/advise-desktop-panel.png'});
  await advise.locator('#board-retry').click();
  assert.equal(await advise.locator('#board').getAttribute('data-provisional'),'false');
  assert.equal(await advise.locator('[data-square="d2"] svg').getAttribute('data-piece'),'wq');

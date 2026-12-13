@@ -170,3 +170,32 @@ summary{cursor:pointer;font-size:.85rem;font-weight:750;line-height:1.4}summary 
 #coach-panel .coach-legend{margin:8px 0}
 #coach-hint.assist-description{margin:7px 0 0;line-height:1.45}
 @media(max-width:420px){.assist-toolbar,#board-advisor{padding:9px}.advisor-primary-actions{gap:6px}.advisor-primary-actions button{padding:7px}}
+
+/* P04d: higher density without sacrificing touch targets. */
+#assist-toolbar{padding:9px}
+#assist-toolbar .assist-head{margin-bottom:5px}
+#assist-toolbar .assist-actions{gap:6px}
+#assist-toolbar .assist-actions button{min-height:44px;padding:7px 9px}
+#assist-toolbar .advise-progress,#assist-toolbar .hint-progress{margin:5px 0;gap:4px}
+#assist-toolbar .advise-progress span,#assist-toolbar .hint-progress span{padding:4px}
+#board-advisor{padding:9px;margin-top:6px}
+#board-advisor .proposal-eyebrow{margin-bottom:3px}
+#board-advisor-text{margin-bottom:4px}
+#board-advisor .best-comparison{margin:5px 0;gap:5px}
+#board-advisor .best-comparison>div{padding:5px 7px;gap:2px}
+#board-advisor .advisor-primary-actions,#board-advisor .best-actions,#board-advisor .advisor-secondary-actions{margin:5px 0;gap:5px}
+#board-advisor .controls button{min-height:44px;padding:7px 9px}
+#board-advisor .multi-compare{margin:6px 0;padding:7px}
+#board-advisor #compare-status{margin:3px 0}
+#board-advisor #proposal-details{margin-top:5px;padding-top:5px}
+#board-advisor #proposal-details summary small{margin-top:1px}
+#board-advisor #capture-warning{margin:5px 0;padding:5px 7px;line-height:1.35}
+#board-advisor #capture-warning small{margin-top:2px}
+#board-advisor #best-overlay-note{margin:3px 0 5px}
+#board-advisor .best-score{border-color:#0e7490;background:#effbfc;color:#155e75}
+#best-toggle[aria-pressed=true]{border-color:#0e7490;background:#effbfc;color:#155e75}
+@media(max-width:420px){
+ #assist-toolbar,#board-advisor{padding:7px}
+ #board-advisor .best-comparison>div{padding:5px}
+ #board-advisor .controls button{padding:6px;line-height:1.2}
+}
