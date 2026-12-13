@@ -2,7 +2,7 @@ import {createStockfishWorker,workerError} from './engine-worker.js';
 import { Chess } from 'chess.js';
 import './style.css';
 import {stauntonSvg} from './pieces.js';
-import {searchCoach,classify,describeLine,formatScore,destinationQuality,evaluateCandidate,coachGuidance,hintStage,resolveHint,createProposal,canConfirmProposal,explainAssessment,bestAlternative} from './coach.js';
+import {searchCoach,classify,describeLine,formatScore,destinationQuality,evaluateCandidate,coachGuidance,hintStage,resolveHint,createProposal,canConfirmProposal,explainAssessment,bestAlternative,searchAlternatives} from './coach.js';
 import {threats,patterns,linePatterns,pieceName} from './tactics.js';
 import {parseInfo,engineSide,engineCommands,isCoach,canCoach,undoPlayerTurn,acceptsEngineMove} from './engine-protocol.js';
 const $=id=>document.getElementById(id);
@@ -13,7 +13,7 @@ const coaching=()=>canCoach(mode(),game);
 const analysisLines=new Map();
 let lastEngineMove=null, lastReview=null, reviewAbort=null, hintAbort=null, hintMove=null, hintText='', hintStep=0, hintFen=null;
 const quick=()=>$('coach-flow').value==='quick';
-let proposal=null, coachAbort=null, mapAbort=null, mapResults=new Map(), preview=null, previewIndex=0;
+let proposal=null, coachAbort=null, compareAbort=null, mapAbort=null, mapResults=new Map(), preview=null, previewIndex=0;
 const moveKey=m=>m.from+m.to+(m.promotion||'');
 function clearHint(){hintAbort?.abort();hintAbort=null;hintMove=null;hintText='';hintStep=0;hintFen=null;}
 function clearReview(){reviewAbort?.abort();reviewAbort=null;lastReview=null;}
@@ -87,6 +87,41 @@ $('best-use').onclick=()=>{
  if(alternative)void propose(alternative);
 };
 
+$('compare-run').onclick=async()=>{
+ if(preview||!coaching()||!canConfirmProposal(game,proposal))return;
+ if(compareAbort){compareAbort.abort();compareAbort=null;proposal.compareStatus='Comparison cancelled.';render();return;}
+ const current=proposal,fen=current.fen,controller=new AbortController();
+ compareAbort=controller;current.compareRows=null;current.compareStatus='Comparing legal moves with Stockfish…';render();
+ try{
+  const rows=await searchAlternatives(fen,Math.min(12,Number($('depth').value)),controller.signal);
+  if(controller.signal.aborted||compareAbort!==controller||proposal!==current||game.fen()!==fen)return;
+  current.compareRows=rows;current.compareStatus=rows.length?'Ranked from the original position · MultiPV depth '+rows[0].depth+' · estimates, not guarantees.':'No legal alternatives.';
+ }catch(error){if(!controller.signal.aborted&&compareAbort===controller&&proposal===current)current.compareStatus=error.message;}
+ finally{if(compareAbort===controller){compareAbort=null;render();}}
+};
+function renderComparison(){
+ const current=!preview&&proposal?.comparison?proposal:null;
+ $('multi-compare').hidden=!current;
+ $('compare-run').textContent=compareAbort?'Cancel comparison':current?.compareRows?'Refresh top moves':'Compare top 3 moves';
+ $('compare-status').textContent=current?.compareStatus??'Optional: compare up to three engine moves in a single MultiPV search.';
+ const list=$('compare-list');list.replaceChildren();
+ if(!current?.compareRows)return;
+ for(const row of current.compareRows){
+  const item=document.createElement('div');item.className='compare-row';item.dataset.level=row.level;item.dataset.uci=row.uci;
+  const content=document.createElement('div');content.className='compare-row-content';
+  const title=document.createElement('strong');title.textContent='#'+row.rank+' · '+row.san+' · '+row.score+(row.uci===moveKey(current.move)?' · Your move':'');
+  const detail=document.createElement('small');detail.textContent=(row.rank===1?'Top line':row.label)+(row.loss===null?'':' · '+row.loss+' cp loss')+(row.reply?' · Reply: '+row.reply:'')+(row.capture?' · Captures '+row.capture.pieceName:'');
+  content.append(title,detail);
+  const use=document.createElement('button');use.type='button';use.textContent=row.uci===moveKey(current.move)?'Selected':'Use '+row.san;use.disabled=row.uci===moveKey(current.move);
+  use.onclick=()=>{
+   if(proposal!==current||preview||!coaching()||!canConfirmProposal(game,current))return;
+   const move=game.moves({verbose:true}).find(m=>moveKey(m)===row.uci);
+   if(move)void propose(move);
+  };
+  item.append(content,use);list.append(item);
+ }
+}
+
 function clearMap(){mapAbort?.abort();mapAbort=null;mapResults.clear();$('map-status').textContent='Select a piece, then evaluate its destinations.';}
 function clearPreview(){preview=null;previewIndex=0;$('preview-controls').hidden=true;}
 function updatePreview(){
@@ -149,7 +184,7 @@ function overlays(board){
  if(coach&&$('show-tactics').checked&&!found.length){const li=document.createElement('li');li.textContent='No fork, pin or skewer candidates detected.';$('tactic-list').append(li);}
  return {marks,tactical};
 }
-function clearCoach(){clearHint();clearMap();clearPreview();$('preview-open').disabled=true;$('line-tactics').replaceChildren();coachAbort?.abort();coachAbort=null;proposal=null;$('coach-result').dataset.level='';$('coach-result').textContent='Select a piece and propose a legal move.';$('coach-play').disabled=true;$('coach-retry').disabled=true;$('coach-line').textContent='';}
+function clearCoach(){compareAbort?.abort();compareAbort=null;clearHint();clearMap();clearPreview();$('preview-open').disabled=true;$('line-tactics').replaceChildren();coachAbort?.abort();coachAbort=null;proposal=null;$('coach-result').dataset.level='';$('coach-result').textContent='Select a piece and propose a legal move.';$('coach-play').disabled=true;$('coach-retry').disabled=true;$('coach-line').textContent='';}
 async function propose(move){
  if(!coaching()||preview||reviewAbort)return;
  cancel();clearLines();$('score').textContent='—';$('pv').textContent='Coach analysis uses the moving player’s perspective.';
@@ -310,6 +345,7 @@ function render(){
  $('best-toggle').setAttribute('aria-pressed',String(!!proposal?.showBest&&!!alternative));
  $('best-use').textContent=alternative?'Use '+alternative.san+' instead':'Use best move';
  $('best-overlay-note').hidden=!alternative||!proposal?.showBest;
+ renderComparison();
  $('board-advisor-detail').replaceChildren();
  const details=proposal?.review?.details;
  for(const line of (details?(comparison?details.slice(1):details):['Your position and move history are unchanged until confirmation.'])){

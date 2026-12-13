@@ -92,6 +92,12 @@ try{
  assert.ok(await advise.locator('#best-comparison').isVisible());
  assert.match(await advise.locator('#your-move-value').textContent(),/^e4 · /);
  assert.notEqual(await advise.locator('#best-move-value').textContent(),'');
+ await advise.locator('#compare-run').click();
+ await advise.waitForFunction(()=>document.querySelectorAll('#compare-list .compare-row').length===3,{},{timeout:65000});
+ assert.match(await advise.locator('#compare-status').textContent(),/MultiPV depth/);
+ assert.equal(await advise.locator('#fen').inputValue(),original);
+ assert.equal(await advise.locator('#moves').textContent(),originalHistory);
+ await advise.screenshot({path:'artifacts/studio/advise-compare.png',fullPage:false});
  assert.match(await advise.locator('#board-advisor-detail').textContent(),/Likely reply|No opponent reply/);
  assert.equal(await advise.locator('#fen').inputValue(),original);
  await advise.screenshot({path:'artifacts/studio/advise-confirm.png',fullPage:false});
@@ -136,6 +142,8 @@ try{
  assert.equal(await advise.locator('#capture-warning').isVisible(),false);
  assert.equal(await advise.locator('#best-arrow-path').getAttribute('d'),null);
  assert.equal(await advise.locator('#best-comparison').isVisible(),false);
+ assert.equal(await advise.locator('#multi-compare').isVisible(),false);
+ assert.equal(await advise.locator('#compare-list .compare-row').count(),0);
  // Choosing the alternative is another proposal, never a game commit.
  await advise.locator('[data-square="d2"]').click();
  await advise.locator('[data-square="d3"]').click();
@@ -144,6 +152,15 @@ try{
  await advise.locator('#best-use').click();
  await advise.waitForFunction(()=>!document.querySelector('#board-commit').disabled,{},{timeout:120000});
  assert.equal((await advise.locator('#your-move-value').textContent()).split(' · ')[0],recommended);
+ assert.equal(await advise.locator('#fen').inputValue(),dangerFen);
+ assert.equal(await advise.locator('#moves').textContent(),'No moves yet.');
+ await advise.locator('#compare-run').click();
+ await advise.waitForFunction(()=>document.querySelectorAll('#compare-list .compare-row').length>0,{},{timeout:65000});
+ const option=advise.locator('#compare-list .compare-row button:not(:disabled)').first();
+ const chosen=(await option.textContent()).replace('Use ','');
+ await option.click();
+ await advise.waitForFunction(()=>!document.querySelector('#board-commit').disabled,{},{timeout:120000});
+ assert.equal((await advise.locator('#your-move-value').textContent()).split(' · ')[0],chosen);
  assert.equal(await advise.locator('#fen').inputValue(),dangerFen);
  assert.equal(await advise.locator('#moves').textContent(),'No moves yet.');
  await advise.locator('#board-retry').click();
