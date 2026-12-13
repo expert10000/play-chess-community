@@ -149,3 +149,24 @@ summary{cursor:pointer;font-size:.85rem;font-weight:750;line-height:1.4}summary 
 .compare-row-content small{font-size:.72rem;color:var(--muted)}
 .compare-row button{flex-shrink:0;min-height:42px;font-size:.76rem;padding:6px 9px}
 @media(max-width:420px){.multi-compare{padding:7px}.compare-row{gap:4px;padding:6px}.compare-row button{padding:5px 6px}}
+
+/* P04c: one decision surface, one active progress track, details on demand. */
+.assist-toolbar{padding:12px}
+#board-advisor{padding:12px}
+#board-advisor-text{margin:0 0 6px}
+.advisor-primary-actions{margin:8px 0 10px}
+.advisor-primary-actions #board-commit{font-weight:800}
+.advisor-secondary-actions{margin:6px 0}
+#board-advisor .advisor-secondary-actions button{flex:0 1 auto;min-height:44px}
+#proposal-details{margin-top:8px;border-top:1px solid #acbeb2;padding-top:8px}
+#proposal-details summary{color:#264c39}
+#proposal-details[open] summary{margin-bottom:8px}
+#proposal-details #board-advisor-detail{margin:6px 0}
+#proposal-details>small{font-size:.73rem;color:var(--muted)}
+#last-review.last-review-card{display:block;padding:10px;margin:6px 0}
+#last-review summary .last-review-label{display:block;font-size:.67rem;color:var(--muted);letter-spacing:.07em;margin-bottom:3px}
+#last-review summary strong{font-size:.95rem}
+#last-review[open] #last-review-body{margin:8px 0 0}
+#coach-panel .coach-legend{margin:8px 0}
+#coach-hint.assist-description{margin:7px 0 0;line-height:1.45}
+@media(max-width:420px){.assist-toolbar,#board-advisor{padding:9px}.advisor-primary-actions{gap:6px}.advisor-primary-actions button{padding:7px}}
