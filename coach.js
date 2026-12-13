@@ -89,6 +89,61 @@ export function searchCoach(fen,depth,move,signal,makeWorker=createStockfishWork
   });
 }
 
+// MultiPV is a separate, optional search: compare only a complete set from
+// one search iteration, never mix ranks or depths or reuse bound-only scores.
+export function searchAlternatives(fen,depth,signal,makeWorker=createStockfishWorker){
+ const game=new Chess(fen), count=Math.min(3,game.moves().length);
+ if(signal.aborted)return Promise.reject(new Error('Cancelled'));
+ if(!count)return Promise.resolve([]);
+ return new Promise((resolve,reject)=>{
+  let w,timer,done=false,phase='uci',batch=[],batchDepth=null,complete=null;
+  function finish(error,result){if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',abort);w?.terminate();error?reject(error):resolve(result);}
+  function abort(){finish(new Error('Cancelled'));}
+  signal.addEventListener('abort',abort,{once:true});
+  try{
+   w=makeWorker();timer=setTimeout(()=>finish(new Error('Comparison timed out. Try again.')),45000);
+   w.onerror=e=>finish(new Error(workerError(e,w)));
+   w.onmessage=e=>{if(done)return;for(const raw of String(e.data).split(/\r?\n/)){
+    const line=raw.trim();
+    if(line==='uciok'&&phase==='uci'){phase='ready';w.postMessage('setoption name Skill Level value 20');w.postMessage('setoption name MultiPV value '+count);w.postMessage('isready');}
+    else if(line==='readyok'&&phase==='ready'){phase='search';w.postMessage('position fen '+fen);w.postMessage('go depth '+depth);}
+    else if(phase==='search'&&line.startsWith('info ')){
+     const rankMatch=line.match(/\bmultipv (\d+)/);
+     const rank=rankMatch?Number(rankMatch[1]):count===1?1:0;
+     if(!rank||!line.includes(' score '))continue;
+     const info=parseCoachInfo(line);
+     if(rank===1){batch=[];batchDepth=info?.depth??null;}
+     if(!info||info.depth!==batchDepth||rank!==batch.length+1||rank>count){batch=[];batchDepth=null;continue;}
+     batch.push(info);
+     if(batch.length===count&&new Set(batch.map(x=>x.pv[0])).size===count){
+      if(!complete||batchDepth>=complete[0].depth)complete=batch.slice();
+     }
+    }else if(phase==='search'&&line.startsWith('bestmove ')){
+     const bestmove=line.split(/\s+/)[1];
+     if(!complete||complete[0].pv[0]!==bestmove||complete[0].depth<depth){
+      finish(new Error('No complete comparable engine lines. Try again.'));return;
+     }
+     try{finish(null,comparisonRows(fen,complete));}catch(error){finish(error);}return;
+    }
+   }};
+   w.postMessage('uci');
+  }catch(e){finish(e);}
+ });
+}
+export function comparisonRows(fen,lines){
+ if(!lines.length)return [];
+ const g=new Chess(fen),best=lines[0],seen=new Set();
+ return lines.map((line,i)=>{
+  if(line.depth!==best.depth||seen.has(line.pv[0]))throw Error('Inconsistent comparison lines.');
+  const move=resolveHint(g,uci(line.pv[0]),fen);
+  if(!move)throw Error('Engine returned an illegal comparison move.');
+  seen.add(line.pv[0]);
+  const evidence=describeLine(fen,line.pv);
+  return {rank:i+1,uci:line.pv[0],san:move.san,score:formatScore(line),depth:line.depth,
+   ...classify(best,line),reply:evidence.sans[1]??null,capture:evidence.replyCapture};
+ });
+}
+
 // A promotion destination may represent four different legal moves. Display the
 // best known classification, but require a specific promotion for final review.
 export function destinationQuality(results,square){

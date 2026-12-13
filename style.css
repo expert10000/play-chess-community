@@ -133,3 +133,19 @@ summary{cursor:pointer;font-size:.85rem;font-weight:750;line-height:1.4}summary 
 #best-toggle[aria-pressed=true]{border-color:#087f5b;color:#14532d;background:#f1fff5}
 #best-overlay-note{display:block;color:#365b4b;font-size:.73rem;line-height:1.45;margin:5px 0 10px}
 @media(max-width:420px){.best-comparison{gap:4px}.best-comparison>div{padding:6px}.best-comparison strong{font-size:.83rem}}
+
+/* P04b: optional, compact MultiPV comparison without extra board arrows. */
+.multi-compare{border:1px solid #b8c9bf;background:#ffffffb8;border-radius:9px;padding:10px;margin:10px 0}
+.compare-heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px}
+.compare-heading button{font-size:.77rem;min-height:40px}
+#compare-status{display:block;color:#365b4b;font-size:.73rem;line-height:1.45;margin:5px 0}
+#compare-list{display:grid;gap:5px}
+.compare-row{display:flex;align-items:center;gap:7px;justify-content:space-between;background:#fff;border:1px solid #d5e0d8;border-left:3px solid #64748b;border-radius:7px;padding:7px 8px}
+.compare-row[data-level=good]{border-left-color:#15803d}
+.compare-row[data-level=warning]{border-left-color:#a16207}
+.compare-row[data-level=bad]{border-left-color:#b91c1c}
+.compare-row-content{display:grid;min-width:0;gap:3px;overflow-wrap:anywhere}
+.compare-row-content strong{font-size:.85rem}
+.compare-row-content small{font-size:.72rem;color:var(--muted)}
+.compare-row button{flex-shrink:0;min-height:42px;font-size:.76rem;padding:6px 9px}
+@media(max-width:420px){.multi-compare{padding:7px}.compare-row{gap:4px;padding:6px}.compare-row button{padding:5px 6px}}
