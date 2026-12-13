@@ -75,8 +75,6 @@ $('hint-run').onclick=showHint;
 $('coach-flow').onchange=()=>{clearCoach();selected=null;render();};
 $('advisor-toggle').onclick=()=>{if(!coaching()||preview||reviewAbort)return;$('coach-flow').value=quick()?'confirm':'quick';clearCoach();selected=null;render();};
 $('hint-clear').onclick=()=>{clearHint();selected=null;render();};
-$('board-commit').onclick=()=>$('coach-play').click();
-$('board-retry').onclick=()=>$('coach-retry').click();
 $('best-toggle').onclick=()=>{
  if(preview||!bestAlternative(game,proposal))return;
  proposal.showBest=!proposal.showBest;render();
@@ -130,7 +128,7 @@ function updatePreview(){
  $('preview-back').disabled=!active||previewIndex===0;
  $('preview-next').disabled=!active||previewIndex===preview.positions.length-1;
  $('preview-status').textContent=active?'Preview '+previewIndex+'/'+(preview.positions.length-1)+' · '+(previewIndex?preview.sans[previewIndex-1]:'Original position'):'';
- $('coach-play').disabled=active||!canConfirmProposal(game,proposal);
+ $('board-commit').disabled=active||!canConfirmProposal(game,proposal);
 }
 function openPreview(){
  if(!proposal?.evidence)return;
@@ -184,14 +182,14 @@ function overlays(board){
  if(coach&&$('show-tactics').checked&&!found.length){const li=document.createElement('li');li.textContent='No fork, pin or skewer candidates detected.';$('tactic-list').append(li);}
  return {marks,tactical};
 }
-function clearCoach(){compareAbort?.abort();compareAbort=null;clearHint();clearMap();clearPreview();$('preview-open').disabled=true;$('line-tactics').replaceChildren();coachAbort?.abort();coachAbort=null;proposal=null;$('coach-result').dataset.level='';$('coach-result').textContent='Select a piece and propose a legal move.';$('coach-play').disabled=true;$('coach-retry').disabled=true;$('coach-line').textContent='';}
+function clearCoach(){compareAbort?.abort();compareAbort=null;clearHint();clearMap();clearPreview();$('preview-open').disabled=true;$('line-tactics').replaceChildren();$('proposal-details').open=false;coachAbort?.abort();coachAbort=null;proposal=null;$('board-commit').disabled=true;}
 async function propose(move){
  if(!coaching()||preview||reviewAbort)return;
  cancel();clearLines();$('score').textContent='—';$('pv').textContent='Coach analysis uses the moving player’s perspective.';
  const fen=game.fen(), depth=Math.min(16,Number($('depth').value)), uci=move.from+move.to+(move.promotion||'');
  proposal=createProposal(game,move);if(!proposal)return;
  const controller=new AbortController();coachAbort=controller;
- $('coach-result').textContent='Analyzing '+move.san+'…';$('coach-result').dataset.level='pending';$('coach-retry').disabled=false;render();
+ proposal.message='Analyzing '+move.san+'…';render();
  try{
   const data=await evaluateCandidate(fen,depth,uci,controller.signal);
   if(controller.signal.aborted||coachAbort!==controller||game.fen()!==fen)return;
@@ -202,15 +200,12 @@ async function propose(move){
   proposal.comparison={bestSan:bestMove?.san??'Unavailable',bestScore:formatScore(best),candidateSan:move.san,candidateScore:formatScore(trial),loss:result.loss};
   $('preview-open').disabled=evidence.positions.length<2;
   for(const p of linePatterns(fen,trial.pv)){const li=document.createElement('li');li.textContent='Ply '+p.ply+' ('+p.move+'): '+p.kind+' — '+p.text;$('line-tactics').append(li);}
-  $('coach-result').dataset.level=result.level;
-  $('coach-result').textContent=proposal.review.title+' · '+proposal.review.body;
-  $('coach-line').textContent='Sampled continuation: '+evidence.sans.join(' ');
-  $('coach-play').disabled=false;render();
- }catch(e){if(controller.signal.aborted||coachAbort!==controller)return;proposal.level='unknown';$('coach-result').dataset.level='unknown';$('coach-result').textContent=e.message+' Choose another move or retry.';render();}
+  render();
+ }catch(e){if(controller.signal.aborted||coachAbort!==controller)return;proposal.level='unknown';proposal.message=e.message+' Choose another move or cancel.';render();}
  finally{if(coachAbort===controller)coachAbort=null;}
 }
-$('coach-play').onclick=()=>{if(preview||!coaching()||!canConfirmProposal(game,proposal)||$('coach-play').disabled)return;const review=proposal.review;game.move({from:proposal.move.from,to:proposal.move.to,promotion:proposal.move.promotion});changed();lastReview=review;render();};
-$('coach-retry').onclick=()=>{clearCoach();selected=null;render();};
+$('board-commit').onclick=()=>{if(preview||!coaching()||!canConfirmProposal(game,proposal)||$('board-commit').disabled)return;const review=proposal.review;game.move({from:proposal.move.from,to:proposal.move.to,promotion:proposal.move.promotion});changed();lastReview=review;render();};
+$('board-retry').onclick=()=>{clearCoach();selected=null;render();};
 function chooseMode(value){$('mode').value=value;flipped=engineSide(value)==='w';changed();location.hash='play';}
 $('coach-launch').onclick=()=>chooseMode('coach-white');
 $('coach-launch-black').onclick=()=>chooseMode('coach-black');
@@ -314,26 +309,27 @@ function render(){
  $('resume-engine').hidden=!(engineTurn()&&!game.isGameOver()&&!worker&&!reviewAbort);
  $('pause-engine').hidden=!(engineTurn()&&!game.isGameOver()&&worker);
  $('last-engine-move').textContent=lastEngineMove?.fen===game.fen()&&lastEngineMove.mode===mode()?'Stockfish’s last move: '+lastEngineMove.san:'';
- if(engineTurn()&&!reviewAbort&&!game.isGameOver()&&!proposal)$('coach-result').textContent='Wait for Stockfish to play, then propose your next move.';
- $('coach-turn').textContent=provisional?'Your proposed move · confirmation required':game.isGameOver()?'Game finished.':engineTurn()?'Stockfish is the '+(game.turn()==='w'?'White':'Black')+' player.':(engineSide(mode())?'Your turn — ':'')+(game.turn()==='w'?'White':'Black');
  if(reviewAbort)$('status').textContent='Move played · Analyzing your decision…';
  $('coach-hint').textContent=provisional?(proposal.level==='pending'?'Assessing your proposed move. Nothing has been played.':proposal.evidence?'Review the result, then Confirm move or Cancel proposal.':'Analysis unavailable. Cancel and try again.'):hintStep===1?'Hint 1/3 · The blue piece is recommended. Press Show move.':hintStep===2?'Hint 2/3 · Press Make move or select the green destination.':coachGuidance({preview:!!preview,finished:game.isGameOver(),reviewing:!!reviewAbort,opponent:engineTurn(),thinking:!!worker,proposing:!!coachAbort&&proposal?.level==='pending',ready:!!proposal?.evidence,selected:!!selected,quick:quick()});
  $('assist-toolbar').hidden=!isCoach(mode());
  $('hint-run').disabled=!coaching()||!!preview||provisional||!!reviewAbort||!!hintAbort;
  $('hint-run').textContent=hintAbort?'Finding hint…':hintStage(hintStep).action;
- $('hint-step').textContent=hintStep===1?'1/3 · Piece':hintStep===2?'2/3 · Move':'Progressive hint · 3 steps';
+ $('hint-step').textContent=hintStep===1?'1/3 · Piece':hintStep===2?'2/3 · Move':hintAbort?'Finding hint…':quick()?'Progressive hint · 3 steps':'Advise · 3 steps';
  $('hint-progress').dataset.step=String(hintStep);
+ $('hint-progress').hidden=!quick()&&!hintStep&&!hintAbort;
  $('hint-clear').hidden=!hintStep&&!hintAbort;
  $('advisor-toggle').disabled=!coaching()||!!preview||!!reviewAbort;
  $('advisor-toggle').setAttribute('aria-pressed',String(!quick()));
  $('advisor-toggle').textContent=quick()?'Advise':'Advise: On';
- $('advisor-label').textContent=quick()?'Advise: test your move before playing it. Normal play is active.':'Advise active · select a piece and destination, then confirm or cancel.';
- $('advise-progress').hidden=quick();
+ $('coach-hint').hidden=!!proposal||!!hintStep||!!hintAbort;
+ $('advise-progress').hidden=quick()||!!hintStep||!!hintAbort;
  $('advise-progress').dataset.step=provisional?(proposal.level==='pending'?'2':proposal.evidence?'3':'2'):'1';
- $('coach-play').textContent=proposal?.level==='bad'?'Confirm move · play anyway':'Confirm move';
  $('board-advisor').hidden=quick()||!proposal||!!preview;
  $('board-advisor').dataset.level=proposal?.level||'';
- $('board-advisor-text').textContent=proposal?.review?.title||$('coach-result').textContent;
+ $('board-advisor-text').textContent=proposal?.review?.title||proposal?.message||'';
+ $('proposal-details').hidden=!proposal?.evidence;
+ $('preview-open').hidden=!proposal?.evidence;
+ $('preview-open').disabled=!!preview||!proposal?.evidence||proposal.evidence.positions.length<2;
  const comparison=!preview?proposal?.comparison:null;
  const alternative=!preview?bestAlternative(game,proposal):null;
  $('best-comparison').hidden=!comparison;
@@ -357,11 +353,8 @@ function render(){
  $('board').dataset.hintStep=String(hintStep);
  $('board').dataset.proposalLevel=proposal?.level||'';
  $('board-commit').textContent=proposal?.level==='bad'?'Confirm · play anyway':'Confirm move';
- $('board-commit').disabled=$('coach-play').disabled;
+ $('board-commit').disabled=!!preview||!coaching()||!canConfirmProposal(game,proposal);
  $('hint-text').textContent=hintText;
- $('proposal-controls').hidden=quick();
- $('coach-result').hidden=quick();
- $('coach-line').hidden=quick();
  $('coach-flow').disabled=!!reviewAbort;
  showReview();
  $('fen').value=game.fen();$('moves').textContent=game.history().map((m,i)=>(i%2===0?Math.floor(i/2)+1+'. ':'')+m).join(' ')||'No moves yet.';

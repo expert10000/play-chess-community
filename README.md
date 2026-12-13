@@ -64,3 +64,6 @@ Click Advise below the board to switch from Quick play to pre-move advice. Selec
 
 ### Advisor — compare top moves (P04b)
 After assessing a proposal, use **Compare top 3 moves** to request a separate, cancellable Stockfish MultiPV search (up to three legal moves, depth capped at 12). The list shows SAN, moving-side score, loss relative to rank 1 in that search, and sampled reply. It can differ from the single-PV assessment above. Select a row to replace and reassess the proposal; only Confirm move commits it. Cancellation or position changes discard results. Incomplete or bounded search results are not presented as comparable lines.
+
+### Advisor — compact decision layout (P04c)
+The board-side Advisor is the only proposal/confirmation surface. Confirm/Cancel appear immediately after the evaluation and any capture warning, followed by alternative selection, preview, comparison and a collapsed **Why this move?** evidence section. The sidebar contains mode, collapsed last-played-move review, coach preferences, training tools and game history. The active Hint or Advise progress strip is shown, not both. The continuation preview remains read-only.
