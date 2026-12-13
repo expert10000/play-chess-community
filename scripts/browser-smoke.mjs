@@ -89,6 +89,9 @@ try{
  assert.match(await advise.locator('#board-advisor').getAttribute('data-level'),/^(good|warning|bad)$/);
  assert.match(await advise.locator('#proposal-arrow-path').getAttribute('d'),/^M /);
  assert.match(await advise.locator('#board-advisor-detail').textContent(),/Search depth:/);
+ assert.ok(await advise.locator('#best-comparison').isVisible());
+ assert.match(await advise.locator('#your-move-value').textContent(),/^e4 · /);
+ assert.notEqual(await advise.locator('#best-move-value').textContent(),'');
  assert.match(await advise.locator('#board-advisor-detail').textContent(),/Likely reply|No opponent reply/);
  assert.equal(await advise.locator('#fen').inputValue(),original);
  await advise.screenshot({path:'artifacts/studio/advise-confirm.png',fullPage:false});
@@ -109,6 +112,15 @@ try{
  assert.equal(await advise.locator('.capture-risk').getAttribute('data-square'),'d3');
  assert.match(await advise.locator('#capture-warning').textContent(),/Rxd3 can capture your queen on d3/);
  assert.equal(await advise.locator('#capture-warning').isVisible(),true);
+ assert.ok(await advise.locator('#best-toggle').isVisible());
+ const bestText=await advise.locator('#best-move-value').textContent();
+ assert.notEqual(bestText.split(' · ')[0],'Qd3');
+ assert.match(await advise.locator('#best-arrow-path').getAttribute('d'),/^M /);
+ await advise.locator('#best-toggle').click();
+ assert.equal(await advise.locator('#best-arrow-path').getAttribute('d'),null);
+ await advise.locator('#best-toggle').click();
+ assert.match(await advise.locator('#best-arrow-path').getAttribute('d'),/^M /);
+ assert.equal(await advise.locator('#fen').inputValue(),dangerFen);
  assert.match(await advise.locator('#board-commit').textContent(),/play anyway/i);
  assert.equal(await advise.locator('#fen').inputValue(),dangerFen);
  await advise.screenshot({path:'artifacts/studio/advise-red.png',fullPage:false});
@@ -122,6 +134,19 @@ try{
  assert.equal(await advise.locator('#capture-arrow-path').getAttribute('d'),null);
  assert.equal(await advise.locator('.capture-risk').count(),0);
  assert.equal(await advise.locator('#capture-warning').isVisible(),false);
+ assert.equal(await advise.locator('#best-arrow-path').getAttribute('d'),null);
+ assert.equal(await advise.locator('#best-comparison').isVisible(),false);
+ // Choosing the alternative is another proposal, never a game commit.
+ await advise.locator('[data-square="d2"]').click();
+ await advise.locator('[data-square="d3"]').click();
+ await advise.waitForFunction(()=>!document.querySelector('#board-commit').disabled,{},{timeout:120000});
+ const recommended= (await advise.locator('#best-move-value').textContent()).split(' · ')[0];
+ await advise.locator('#best-use').click();
+ await advise.waitForFunction(()=>!document.querySelector('#board-commit').disabled,{},{timeout:120000});
+ assert.equal((await advise.locator('#your-move-value').textContent()).split(' · ')[0],recommended);
+ assert.equal(await advise.locator('#fen').inputValue(),dangerFen);
+ assert.equal(await advise.locator('#moves').textContent(),'No moves yet.');
+ await advise.locator('#board-retry').click();
  assert.deepEqual(adviceErrors,[]);
  await advise.close();
  console.log('PASS: Advise previews moves, requires confirmation, and cancels bad move without mutating FEN/history');

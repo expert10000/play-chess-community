@@ -122,3 +122,14 @@ summary{cursor:pointer;font-size:.85rem;font-weight:750;line-height:1.4}summary 
 .square.capture-risk::after{content:'';position:absolute;inset:5px;border:3px solid #b91c1c;border-radius:50%;box-shadow:0 0 0 1px #fff9;pointer-events:none;z-index:3}
 #capture-warning{display:block;color:#991b1b;background:#fff7f5;border:1px solid #e6a39d;border-radius:8px;padding:8px 10px;font-size:.81rem;line-height:1.45;font-weight:450}
 #capture-warning small{display:block;margin-top:3px;color:#75433e;font-size:.72rem}
+
+/* P04a: side-by-side move comparison; distinct dotted alternative arrow. */
+.best-comparison{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}
+.best-comparison>div{background:#ffffffb8;border:1px solid #bacbc0;border-radius:8px;padding:8px;display:grid;gap:4px;min-width:0}
+.best-comparison span{font-size:.72rem;color:var(--muted);font-weight:650}
+.best-comparison strong{font-size:clamp(.85rem,2vw,1.08rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.best-comparison .best-score{border-color:#087f5b;background:#f1fff5;color:#14532d}
+.best-actions{margin:8px 0}
+#best-toggle[aria-pressed=true]{border-color:#087f5b;color:#14532d;background:#f1fff5}
+#best-overlay-note{display:block;color:#365b4b;font-size:.73rem;line-height:1.45;margin:5px 0 10px}
+@media(max-width:420px){.best-comparison{gap:4px}.best-comparison>div{padding:6px}.best-comparison strong{font-size:.83rem}}

@@ -2,7 +2,7 @@ import {createStockfishWorker,workerError} from './engine-worker.js';
 import { Chess } from 'chess.js';
 import './style.css';
 import {stauntonSvg} from './pieces.js';
-import {searchCoach,classify,describeLine,formatScore,destinationQuality,evaluateCandidate,coachGuidance,hintStage,resolveHint,createProposal,canConfirmProposal,explainAssessment} from './coach.js';
+import {searchCoach,classify,describeLine,formatScore,destinationQuality,evaluateCandidate,coachGuidance,hintStage,resolveHint,createProposal,canConfirmProposal,explainAssessment,bestAlternative} from './coach.js';
 import {threats,patterns,linePatterns,pieceName} from './tactics.js';
 import {parseInfo,engineSide,engineCommands,isCoach,canCoach,undoPlayerTurn,acceptsEngineMove} from './engine-protocol.js';
 const $=id=>document.getElementById(id);
@@ -77,6 +77,15 @@ $('advisor-toggle').onclick=()=>{if(!coaching()||preview||reviewAbort)return;$('
 $('hint-clear').onclick=()=>{clearHint();selected=null;render();};
 $('board-commit').onclick=()=>$('coach-play').click();
 $('board-retry').onclick=()=>$('coach-retry').click();
+$('best-toggle').onclick=()=>{
+ if(preview||!bestAlternative(game,proposal))return;
+ proposal.showBest=!proposal.showBest;render();
+};
+$('best-use').onclick=()=>{
+ if(preview||!coaching()||reviewAbort)return;
+ const alternative=bestAlternative(game,proposal);
+ if(alternative)void propose(alternative);
+};
 
 function clearMap(){mapAbort?.abort();mapAbort=null;mapResults.clear();$('map-status').textContent='Select a piece, then evaluate its destinations.';}
 function clearPreview(){preview=null;previewIndex=0;$('preview-controls').hidden=true;}
@@ -153,6 +162,9 @@ async function propose(move){
   if(controller.signal.aborted||coachAbort!==controller||game.fen()!==fen)return;
   const {best,trial,result,evidence}=data;proposal.review=reviewData(move,data,fen);
   proposal.level=result.level;proposal.evidence=evidence;
+  proposal.bestUci=best.pv[0];proposal.showBest=true;
+  const bestMove=resolveHint(game,{from:proposal.bestUci.slice(0,2),to:proposal.bestUci.slice(2,4),promotion:proposal.bestUci[4]},fen);
+  proposal.comparison={bestSan:bestMove?.san??'Unavailable',bestScore:formatScore(best),candidateSan:move.san,candidateScore:formatScore(trial),loss:result.loss};
   $('preview-open').disabled=evidence.positions.length<2;
   for(const p of linePatterns(fen,trial.pv)){const li=document.createElement('li');li.textContent='Ply '+p.ply+' ('+p.move+'): '+p.kind+' — '+p.text;$('line-tactics').append(li);}
   $('coach-result').dataset.level=result.level;
@@ -201,6 +213,8 @@ function drawHintArrow(){
  arrow.setAttribute('stroke',color);
  $('proposal-arrow-tip').setAttribute('fill',color);
  drawArrow(arrow,!preview&&proposal?proposal.move:null);
+ const alternative=!preview&&proposal?.showBest?bestAlternative(game,proposal):null;
+ drawArrow($('best-arrow-path'),alternative);
  drawArrow($('capture-arrow-path'),!preview?proposal?.evidence?.replyCapture:null);
 }
 function updatePlayers(display){
@@ -285,8 +299,20 @@ function render(){
  $('board-advisor').hidden=quick()||!proposal||!!preview;
  $('board-advisor').dataset.level=proposal?.level||'';
  $('board-advisor-text').textContent=proposal?.review?.title||$('coach-result').textContent;
+ const comparison=!preview?proposal?.comparison:null;
+ const alternative=!preview?bestAlternative(game,proposal):null;
+ $('best-comparison').hidden=!comparison;
+ $('best-move-value').textContent=comparison?comparison.bestSan+' · '+comparison.bestScore:'';
+ $('your-move-value').textContent=comparison?comparison.candidateSan+' · '+comparison.candidateScore:'';
+ $('move-loss-value').textContent=comparison?(comparison.loss===null?'Not comparable':comparison.loss+' cp'):'';
+ $('best-alternative-actions').hidden=!alternative;
+ $('best-toggle').textContent=proposal?.showBest?'Hide best move':'Show best move';
+ $('best-toggle').setAttribute('aria-pressed',String(!!proposal?.showBest&&!!alternative));
+ $('best-use').textContent=alternative?'Use '+alternative.san+' instead':'Use best move';
+ $('best-overlay-note').hidden=!alternative||!proposal?.showBest;
  $('board-advisor-detail').replaceChildren();
- for(const line of proposal?.review?.details??['Your position and move history are unchanged until confirmation.']){
+ const details=proposal?.review?.details;
+ for(const line of (details?(comparison?details.slice(1):details):['Your position and move history are unchanged until confirmation.'])){
   const item=document.createElement('span');item.className='assessment-line';item.textContent=line;$('board-advisor-detail').append(item);
  }
  const replyCapture=!preview?proposal?.evidence?.replyCapture:null;
